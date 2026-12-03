@@ -35,6 +35,14 @@ Download/build the packages (`packages/`):
 (`cyan -i Alza.ipa -o Alza-patched.ipa -f com.ellafyi.alzatweak_*.deb`), then install the IPA. The dylib needs no
 substrate, so leave "inject substrate/ElleKit" off unless your injector requires it.
 
+**One step from this computer:** `deploy.cmd` (Windows) or `scripts/deploy.sh` (WSL) builds the tweak, injects
+it into `Alza-Decrypted.ipa`, signs it with `signing/cert.p12` + `signing/profile.mobileprovision` (zsign) and
+installs it on the iPhone with pymobiledevice3, over USB or Wi-Fi sync. Use the certificate the phone already
+trusts, e.g. the one in Feather (`pymobiledevice3 apps pull --documents thewonderofyou.Feather Documents/Certificates .`);
+`signing/password` holds the `.p12` password if it is not `flarestore`. `--no-build` reuses the last package.
+Setup: Apple Devices app (USB driver) and `uv tool install --python 3.12 pymobiledevice3` on Windows; Theos,
+[cyan](https://github.com/asdfzxcvbn/pyzule-rw) and [zsign](https://github.com/zhlynn/zsign) in WSL.
+
 ## Build
 
 Requires [Theos](https://theos.dev/docs/installation) (macOS, Linux or WSL) with an iOS SDK ≥ 15:
