@@ -35,6 +35,25 @@ static NSString *AZPathAndQuery(NSURL *url) {
 
 static id AZNonNull(id v) { return v == NSNull.null ? nil : v; }
 
+/// Logs each distinct Alza endpoint once (ids replaced by {n}) so the diagnostics show which API the app uses.
+static void AZNoteEndpoint(NSURLRequest *request) {
+    static NSMutableSet<NSString *> *seen;
+    static NSRegularExpression *digits;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        seen = [NSMutableSet set];
+        digits = [NSRegularExpression regularExpressionWithPattern:@"\\d{3,}" options:0 error:NULL];
+    });
+    NSString *path = request.URL.path ?: @"";
+    NSString *template = [NSString stringWithFormat:@"%@ %@%@", request.HTTPMethod ?: @"GET", request.URL.host,
+                          [digits stringByReplacingMatchesInString:path options:0 range:NSMakeRange(0, path.length) withTemplate:@"{n}"]];
+    @synchronized (seen) {
+        if (seen.count >= 80 || [seen containsObject:template]) return;
+        [seen addObject:template];
+    }
+    AZLog(@"api %@", template);
+}
+
 @implementation AZURLProtocol {
     NSURLSessionDataTask *_task;
     NSThread *_clientThread;
@@ -54,14 +73,25 @@ static id AZNonNull(id v) { return v == NSNull.null ? nil : v; }
     return NO;
 }
 
+/// The app's product detail requests. Alza 2026.24 loads the product page from
+/// www.alza.*/api/legacy/catalog/v14/product/<id> and webapi …/api/commodity/v1/<id> (both carry
+/// `priceInfoV3`); older builds used webapi …/commodity/v<n>/<id>/detailPriceInfo*.
 + (NSString *)detailCommodityIdFromURL:(NSURL *)url {
     static NSRegularExpression *re;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        re = [NSRegularExpression regularExpressionWithPattern:@"/commodity/v\\d+/(\\d{3,10})/detailPriceInfo"
-                                                       options:NSRegularExpressionCaseInsensitive error:NULL];
+        re = [NSRegularExpression regularExpressionWithPattern:
+              @"^(?:.*/commodity/v\\d+/(\\d{3,10})/detailPriceInfo[^/?]*"
+              @"|.*/legacy/catalog/v\\d+/product/(\\d{3,10})"
+              @"|.*/api/commodity/v1/(\\d{3,10}))(?:\\?|$)"
+              options:NSRegularExpressionCaseInsensitive error:NULL];
     });
-    return AZFirstGroup(re, AZPathAndQuery(url));
+    NSString *s = AZPathAndQuery(url);
+    NSTextCheckingResult *m = [re firstMatchInString:s options:0 range:NSMakeRange(0, s.length)];
+    for (NSUInteger g = 1; m && g < m.numberOfRanges; g++) {
+        if ([m rangeAtIndex:g].location != NSNotFound) return [s substringWithRange:[m rangeAtIndex:g]];
+    }
+    return nil;
 }
 
 + (NSString *)weakCommodityIdFromURL:(NSURL *)url {
@@ -82,6 +112,7 @@ static id AZNonNull(id v) { return v == NSNull.null ? nil : v; }
     NSURL *url = request.URL;
     NSString *scheme = url.scheme.lowercaseString;
     if (!([scheme isEqualToString:@"https"] || [scheme isEqualToString:@"http"]) || ![self isAlzaHost:url.host]) return NO;
+    AZNoteEndpoint(request);
 
     [AZCore noteMarketFromAlzaURL:url];
     NSString *detailId = [self detailCommodityIdFromURL:url];
@@ -148,14 +179,23 @@ static id AZNonNull(id v) { return v == NSNull.null ? nil : v; }
     block();
 }
 
+/// Price box of the detail response: top level (detailPriceInfo*) or priceInfoV3 (legacy v14 product,
+/// commodity v1).
+static NSArray<NSArray<NSString *> *> *AZPriceTagParents(void) {
+    return @[@[], @[@"priceInfoV3"]];
+}
+
 /// Reads the app's price box (discount header, primary price, currency) and strips HomeCredit in compact mode.
 + (NSData *)processPriceInfo:(NSData *)data url:(NSURL *)url {
     NSString *commodityId = [self detailCommodityIdFromURL:url];
     id root = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
     if (![root isKindOfClass:NSDictionary.class]) return data;
 
-    NSDictionary *tag = AZNonNull(root[@"mainPriceTag"]);
-    if (commodityId && [tag isKindOfClass:NSDictionary.class]) {
+    for (NSArray<NSString *> *parentPath in AZPriceTagParents()) {
+        id parent = root;
+        for (NSString *key in parentPath) parent = [parent isKindOfClass:NSDictionary.class] ? AZNonNull(parent[key]) : nil;
+        NSDictionary *tag = [parent isKindOfClass:NSDictionary.class] ? AZNonNull(parent[@"mainPriceTag"]) : nil;
+        if (!commodityId || ![tag isKindOfClass:NSDictionary.class]) continue;
         NSString *primary = AZNonNull(tag[@"primaryPrice"]);
         NSString *header = AZNonNull(tag[@"headerText"]);
         NSString *compare = AZNonNull(tag[@"comparePrice"]);
@@ -164,13 +204,16 @@ static id AZNonNull(id v) { return v == NSNull.null ? nil : v; }
         compare = [compare isKindOfClass:NSString.class] ? compare : nil;
         [AZCore noteMarketFromPriceText:primary];
         [AZCore updateProductId:commodityId primaryPriceText:primary headerText:header comparePriceText:compare];
+        break;
     }
 
     if (AZCore.isCompactMode) {
-        NSData *stripped = [self dataByNullingTopLevelKey:@"alternativePriceTag" inJSON:data];
-        if (stripped) {
-            AZLog(@"compact mode active -> eliminating HomeCredit for %@", commodityId);
-            return stripped;
+        for (NSArray<NSString *> *parentPath in AZPriceTagParents()) {
+            NSData *stripped = [self dataByNullingValueAtPath:[parentPath arrayByAddingObject:@"alternativePriceTag"] inJSON:data];
+            if (stripped) {
+                AZLog(@"compact mode active -> eliminating HomeCredit for %@", commodityId);
+                return stripped;
+            }
         }
     }
     return data;
@@ -189,56 +232,85 @@ static id AZNonNull(id v) { return v == NSNull.null ? nil : v; }
         ?: response;
 }
 
-+ (NSData *)dataByNullingTopLevelKey:(NSString *)key inJSON:(NSData *)json {
-    const uint8_t *b = json.bytes;
-    NSUInteger n = json.length;
-    NSData *keyData = [key dataUsingEncoding:NSUTF8StringEncoding];
-    NSUInteger klen = keyData.length;
-    NSInteger depth = 0;
+// Minimal JSON byte scanner: replaces one value in place so the rest of the response stays byte-identical
+// (re-serialising would reformat numbers and reorder keys).
 
-    // Skips a JSON string starting at b[i] == '"', returns index of the closing quote or n.
-    NSUInteger (^skipString)(NSUInteger) = ^NSUInteger(NSUInteger i) {
-        NSUInteger j = i + 1;
-        while (j < n && b[j] != '"') j += (b[j] == '\\') ? 2 : 1;
-        return j;
-    };
+static NSUInteger AZSkipWhitespace(const uint8_t *b, NSUInteger n, NSUInteger i) {
+    while (i < n && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n')) i++;
+    return i;
+}
 
-    for (NSUInteger i = 0; i < n; i++) {
-        uint8_t c = b[i];
-        if (c == '"') {
-            NSUInteger end = skipString(i);
-            if (end >= n) return nil;
-            BOOL isKey = depth == 1 && end - i - 1 == klen && memcmp(b + i + 1, keyData.bytes, klen) == 0;
-            i = end;
-            if (!isKey) continue;
-            NSUInteger k = end + 1;
-            while (k < n && (b[k] == ' ' || b[k] == '\t' || b[k] == '\r' || b[k] == '\n')) k++;
-            if (k >= n || b[k] != ':') continue; // it was a value, not a key
-            k++;
-            while (k < n && (b[k] == ' ' || b[k] == '\t' || b[k] == '\r' || b[k] == '\n')) k++;
-            if (k >= n || (b[k] != '{' && b[k] != '[')) return nil; // null or primitive: nothing to strip
-            NSUInteger valueStart = k;
-            NSInteger d = 0;
-            for (; k < n; k++) {
-                if (b[k] == '"') {
-                    k = skipString(k);
-                    if (k >= n) return nil;
-                } else if (b[k] == '{' || b[k] == '[') {
-                    d++;
-                } else if (b[k] == '}' || b[k] == ']') {
-                    if (--d == 0) break;
-                }
-            }
-            if (k >= n) return nil;
-            NSMutableData *out = [NSMutableData dataWithBytes:b length:valueStart];
-            [out appendBytes:"null" length:4];
-            [out appendBytes:b + k + 1 length:n - k - 1];
-            return out;
-        }
-        if (c == '{' || c == '[') depth++;
-        else if (c == '}' || c == ']') depth--;
+/// `i` at an opening quote; index after the closing quote, or NSNotFound.
+static NSUInteger AZSkipString(const uint8_t *b, NSUInteger n, NSUInteger i) {
+    for (NSUInteger j = i + 1; j < n; j++) {
+        if (b[j] == '\\') j++;
+        else if (b[j] == '"') return j + 1;
     }
-    return nil;
+    return NSNotFound;
+}
+
+/// `i` at the first byte of a value; index after it, or NSNotFound.
+static NSUInteger AZSkipValue(const uint8_t *b, NSUInteger n, NSUInteger i) {
+    if (i >= n) return NSNotFound;
+    if (b[i] == '"') return AZSkipString(b, n, i);
+    if (b[i] == '{' || b[i] == '[') {
+        NSInteger depth = 0;
+        for (NSUInteger k = i; k < n; k++) {
+            if (b[k] == '"') {
+                k = AZSkipString(b, n, k);
+                if (k == NSNotFound) return NSNotFound;
+                k--;
+            } else if (b[k] == '{' || b[k] == '[') {
+                depth++;
+            } else if ((b[k] == '}' || b[k] == ']') && --depth == 0) {
+                return k + 1;
+            }
+        }
+        return NSNotFound;
+    }
+    NSUInteger k = i;
+    while (k < n && b[k] != ',' && b[k] != '}' && b[k] != ']' && b[k] != ' ' && b[k] != '\t' && b[k] != '\r' && b[k] != '\n') k++;
+    return k;
+}
+
+/// Byte range of the value at `path` (object keys from the object starting at `i`), or {NSNotFound, 0}.
+static NSRange AZRangeOfValueAtPath(const uint8_t *b, NSUInteger n, NSUInteger i, NSArray<NSData *> *path, NSUInteger level) {
+    i = AZSkipWhitespace(b, n, i);
+    if (i >= n || b[i] != '{') return NSMakeRange(NSNotFound, 0);
+    i++;
+    NSData *wanted = path[level];
+    while (YES) {
+        i = AZSkipWhitespace(b, n, i);
+        if (i >= n || b[i] != '"') return NSMakeRange(NSNotFound, 0); // '}' or malformed
+        NSUInteger keyEnd = AZSkipString(b, n, i);
+        if (keyEnd == NSNotFound) return NSMakeRange(NSNotFound, 0);
+        BOOL match = keyEnd - i - 2 == wanted.length && memcmp(b + i + 1, wanted.bytes, wanted.length) == 0;
+        i = AZSkipWhitespace(b, n, keyEnd);
+        if (i >= n || b[i] != ':') return NSMakeRange(NSNotFound, 0);
+        NSUInteger valueStart = AZSkipWhitespace(b, n, i + 1);
+        NSUInteger valueEnd = AZSkipValue(b, n, valueStart);
+        if (valueEnd == NSNotFound) return NSMakeRange(NSNotFound, 0);
+        if (match) {
+            if (level + 1 == path.count) return NSMakeRange(valueStart, valueEnd - valueStart);
+            return AZRangeOfValueAtPath(b, n, valueStart, path, level + 1);
+        }
+        i = AZSkipWhitespace(b, n, valueEnd);
+        if (i < n && b[i] == ',') i++;
+        else return NSMakeRange(NSNotFound, 0);
+    }
+}
+
++ (NSData *)dataByNullingValueAtPath:(NSArray<NSString *> *)path inJSON:(NSData *)json {
+    if (path.count == 0) return nil;
+    NSMutableArray<NSData *> *keys = [NSMutableArray arrayWithCapacity:path.count];
+    for (NSString *key in path) [keys addObject:[key dataUsingEncoding:NSUTF8StringEncoding]];
+    const uint8_t *b = json.bytes;
+    NSRange r = AZRangeOfValueAtPath(b, json.length, 0, keys, 0);
+    if (r.location == NSNotFound || (b[r.location] != '{' && b[r.location] != '[')) return nil; // absent, null or primitive
+    NSMutableData *out = [NSMutableData dataWithBytes:b length:r.location];
+    [out appendBytes:"null" length:4];
+    [out appendBytes:b + NSMaxRange(r) length:json.length - NSMaxRange(r)];
+    return out;
 }
 
 @end

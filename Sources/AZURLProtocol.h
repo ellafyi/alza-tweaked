@@ -1,5 +1,5 @@
 // Observes the app's Alza API traffic (product detection + market detection) and, for the product
-// price endpoint, reads the price box and removes the HomeCredit/installments block in compact mode
+// detail endpoint, reads the price box and removes the HomeCredit/installments block in compact mode
 // (replaces the Android ProductPrices.getAlternativePrice() hook).
 
 #import <Foundation/Foundation.h>
@@ -7,9 +7,10 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @interface AZURLProtocol : NSURLProtocol
-/// Returns a copy of `json` with the top-level `key` set to null, or nil when the key is absent/already null.
-+ (nullable NSData *)dataByNullingTopLevelKey:(NSString *)key inJSON:(NSData *)json;
-/// Product ID from a product-detail price endpoint URL, or nil.
+/// Returns a copy of `json` with the object/array at `path` (nested object keys) set to null, or nil when the
+/// value is absent, null or a primitive. Everything else stays byte-identical.
++ (nullable NSData *)dataByNullingValueAtPath:(NSArray<NSString *> *)path inJSON:(NSData *)json;
+/// Product ID from a product-detail endpoint URL (router product or detailPriceInfo), or nil.
 + (nullable NSString *)detailCommodityIdFromURL:(NSURL *)url;
 /// Product ID from any other product-scoped Alza URL, or nil.
 + (nullable NSString *)weakCommodityIdFromURL:(NSURL *)url;

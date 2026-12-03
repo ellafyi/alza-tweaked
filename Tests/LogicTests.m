@@ -321,6 +321,15 @@ static void TestTierMath(void) {
 static void TestTrafficDetection(void) {
     NSURL *detail = [NSURL URLWithString:@"https://webapi.alza.cz/api/commodity/v1/12541617/detailPriceInfoV3?country=CZ&pgrik=x&ucik=null"];
     CHECK_STR([AZURLProtocol detailCommodityIdFromURL:detail], @"12541617");
+    NSURL *legacy = [NSURL URLWithString:@"https://www.alza.sk/api/legacy/catalog/v14/product/13399273?country=SK&pgrik=p__26752&ucik=u__401f1&electronicContentOnly=False"];
+    CHECK_STR([AZURLProtocol detailCommodityIdFromURL:legacy], @"13399273");
+    NSURL *commodity = [NSURL URLWithString:@"https://webapi.alza.cz/api/commodity/v1/13399273?country=SK&pgrik=p__26752&ucik=u__401f1"];
+    CHECK_STR([AZURLProtocol detailCommodityIdFromURL:commodity], @"13399273");
+    for (NSString *other in @[@"https://www.alza.cz/api/legacy/catalog/v14/external/product/8010703",
+                              @"https://webapi.alza.cz/api/commodity/v1/13399273/gallery",
+                              @"https://webapi.alza.cz/api/commodity/v2/13399273/buyActions"]) {
+        CHECK([AZURLProtocol detailCommodityIdFromURL:[NSURL URLWithString:other]] == nil, @"%@ is not the product detail", other);
+    }
     CHECK_STR([AZURLProtocol weakCommodityIdFromURL:[NSURL URLWithString:@"https://webapi.alza.cz/api/catalog/v2/product/7927612/reviews"]], @"7927612");
     CHECK_STR([AZURLProtocol weakCommodityIdFromURL:[NSURL URLWithString:@"https://www.alza.cz/iphone-15-d7927612.htm"]], @"7927612");
     CHECK_STR([AZURLProtocol weakCommodityIdFromURL:[NSURL URLWithString:@"https://webapi.alza.cz/api/basket?productId=123456"]], @"123456");
@@ -337,13 +346,15 @@ static void TestTrafficDetection(void) {
     CHECK(![AZURLProtocol canInitWithRequest:AZInternalRequest(detail)], @"tweak requests are never intercepted");
     CHECK(![AZURLProtocol canInitWithRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://webapi.alza.cz/api/catalog/v2/product/7927612/reviews"]]],
           @"weak endpoints are observed, not intercepted");
-    NSArray *expected = @[@"12541617:strong", @"12541617:strong", @"7927612:weak"];
+    CHECK([AZURLProtocol canInitWithRequest:[NSURLRequest requestWithURL:legacy]], @"legacy v14 product detail is intercepted");
+    CHECK([AZURLProtocol canInitWithRequest:[NSURLRequest requestWithURL:commodity]], @"commodity v1 detail is intercepted");
+    NSArray *expected = @[@"12541617:strong", @"12541617:strong", @"7927612:weak", @"13399273:strong", @"13399273:strong"];
     CHECK([gSignals isEqualToArray:expected], @"signals %@", gSignals);
 }
 
 static void TestHomeCreditStripping(void) {
     NSData *json = Fixture(@"alza_12541617_gold.json");
-    NSData *stripped = [AZURLProtocol dataByNullingTopLevelKey:@"alternativePriceTag" inJSON:json];
+    NSData *stripped = [AZURLProtocol dataByNullingValueAtPath:@[@"alternativePriceTag"] inJSON:json];
     NSDictionary *orig = [NSJSONSerialization JSONObjectWithData:json options:0 error:NULL];
     NSDictionary *out = stripped ? [NSJSONSerialization JSONObjectWithData:stripped options:0 error:NULL] : nil;
     CHECK(out != nil, @"stripped JSON parses");
@@ -351,11 +362,15 @@ static void TestHomeCreditStripping(void) {
     CHECK([out[@"mainPriceTag"] isEqual:orig[@"mainPriceTag"]] && [out[@"promoPrices"] isEqual:orig[@"promoPrices"]], @"rest untouched");
 
     NSString *tricky = @"{\"a\":{\"alternativePriceTag\":{\"x\":1}},\"alternativePriceTag\":{\"s\":\"}\\\"{[\",\"n\":[1,{\"k\":2}]},\"b\":\"alternativePriceTag\"}";
-    NSData *res = [AZURLProtocol dataByNullingTopLevelKey:@"alternativePriceTag" inJSON:[tricky dataUsingEncoding:NSUTF8StringEncoding]];
+    NSData *res = [AZURLProtocol dataByNullingValueAtPath:@[@"alternativePriceTag"] inJSON:[tricky dataUsingEncoding:NSUTF8StringEncoding]];
     CHECK_STR([[NSString alloc] initWithData:res encoding:NSUTF8StringEncoding],
               @"{\"a\":{\"alternativePriceTag\":{\"x\":1}},\"alternativePriceTag\":null,\"b\":\"alternativePriceTag\"}");
-    CHECK([AZURLProtocol dataByNullingTopLevelKey:@"alternativePriceTag" inJSON:[@"{\"alternativePriceTag\" : null}" dataUsingEncoding:NSUTF8StringEncoding]] == nil, @"null stays");
-    CHECK([AZURLProtocol dataByNullingTopLevelKey:@"alternativePriceTag" inJSON:[@"{\"x\":1}" dataUsingEncoding:NSUTF8StringEncoding]] == nil, @"absent key");
+    CHECK([AZURLProtocol dataByNullingValueAtPath:@[@"alternativePriceTag"] inJSON:[@"{\"alternativePriceTag\" : null}" dataUsingEncoding:NSUTF8StringEncoding]] == nil, @"null stays");
+    CHECK([AZURLProtocol dataByNullingValueAtPath:@[@"alternativePriceTag"] inJSON:[@"{\"x\":1}" dataUsingEncoding:NSUTF8StringEncoding]] == nil, @"absent key");
+    NSString *nested = @"{\"x\":[1,{\"alternativePriceTag\":{}}],\"data\":{\"n\":-1.5e3,\"priceInfoV3\":{\"alternativePriceTag\":{\"s\":\"a,}b\"},\"t\":true}}}";
+    res = [AZURLProtocol dataByNullingValueAtPath:@[@"data", @"priceInfoV3", @"alternativePriceTag"] inJSON:[nested dataUsingEncoding:NSUTF8StringEncoding]];
+    CHECK_STR([[NSString alloc] initWithData:res encoding:NSUTF8StringEncoding],
+              @"{\"x\":[1,{\"alternativePriceTag\":{}}],\"data\":{\"n\":-1.5e3,\"priceInfoV3\":{\"alternativePriceTag\":null,\"t\":true}}}");
 
     NSURL *url = [NSURL URLWithString:@"https://webapi.alza.cz/api/commodity/v1/12541617/detailPriceInfoV3?country=CZ"];
     [AZCore setChartMode:AZChartModeLarge];
@@ -367,6 +382,25 @@ static void TestHomeCreditStripping(void) {
     NSDictionary *compact = [NSJSONSerialization JSONObjectWithData:[AZURLProtocol processPriceInfo:json url:url] options:0 error:NULL];
     CHECK(compact[@"alternativePriceTag"] == (id)NSNull.null, @"compact mode strips HomeCredit");
     [AZCore setChartMode:AZChartModeLarge];
+
+    // Alza 2026.24 product page: HomeCredit is priceInfoV3.alternativePriceTag of the legacy v14 product and
+    // commodity v1 responses
+    for (NSArray *pair in @[@[@"alza_legacy_13399273_sk.json", @"https://www.alza.sk/api/legacy/catalog/v14/product/13399273?country=SK"],
+                            @[@"alza_commodity_13399273_sk.json", @"https://webapi.alza.cz/api/commodity/v1/13399273?country=SK"]]) {
+        NSData *productJson = Fixture(pair[0]);
+        NSURL *productUrl = [NSURL URLWithString:pair[1]];
+        CHECK([AZURLProtocol processPriceInfo:productJson url:productUrl] == productJson, @"large mode keeps %@", pair[0]);
+        CHECK([[AZCore productInfoForId:@"13399273"].primaryPriceText isEqualToString:@"574\u00A0€"], @"price box captured from %@", pair[0]);
+        [AZCore setChartMode:AZChartModeCompact];
+        NSData *productOut = [AZURLProtocol processPriceInfo:productJson url:productUrl];
+        NSDictionary *productOrig = [NSJSONSerialization JSONObjectWithData:productJson options:0 error:NULL];
+        NSDictionary *productCompact = [NSJSONSerialization JSONObjectWithData:productOut options:0 error:NULL];
+        CHECK([productOrig[@"priceInfoV3"][@"alternativePriceTag"] isKindOfClass:NSDictionary.class] &&
+              productCompact[@"priceInfoV3"][@"alternativePriceTag"] == (id)NSNull.null, @"compact mode strips HomeCredit from %@", pair[0]);
+        CHECK([productCompact[@"priceInfoV3"][@"mainPriceTag"] isEqual:productOrig[@"priceInfoV3"][@"mainPriceTag"]] &&
+              [productCompact[@"name"] isEqual:productOrig[@"name"]], @"rest of %@ untouched", pair[0]);
+        [AZCore setChartMode:AZChartModeLarge];
+    }
 
     NSURL *url2 = [NSURL URLWithString:@"https://webapi.alza.cz/api/commodity/v1/7927612/detailPriceInfoV3?country=CZ"];
     [AZURLProtocol processPriceInfo:Fixture(@"alza_7927612_basic.json") url:url2];
