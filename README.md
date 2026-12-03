@@ -33,11 +33,27 @@ substrate, so leave "inject substrate/ElleKit" off unless your injector requires
 
 ## Build
 
-Requires [Theos](https://theos.dev/docs/installation) (macOS, Linux or WSL) with an iOS SDK ≥ 15:
+Everything runs on Linux (WSL 2 included). Requires [Theos](https://theos.dev/docs/installation) with an iOS
+SDK ≥ 15:
 
 ```sh
 ./build.sh            # rootless + rootful .deb into ./packages
 make do               # build + install to a device configured via THEOS_DEVICE_IP
+Tests/run.sh          # logic tests (GNUstep in Docker)
 ```
 
-`build.sh` builds from a temporary copy so it also works from a Windows drive under WSL.
+## Deploy to a sideloaded phone
+
+`scripts/deploy.sh [--no-build]` builds the rootless package, injects it into `Alza-Decrypted.ipa` with cyan,
+signs it with zsign using `signing/cert.p12` + `signing/profile.mobileprovision` (password in
+`signing/password`, default `flarestore`) and installs it over USB. Needs:
+
+```sh
+sudo apt install usbmuxd                     # USB transport for the phone
+uv tool install pymobiledevice3              # app install
+uv tool install git+https://github.com/asdfzxcvbn/pyzule-rw   # cyan
+# zsign: build from https://github.com/zhlynn/zsign and put it on PATH
+```
+
+Under WSL the iPhone has to be attached to the Linux VM first (USB/IP, e.g. `usbipd attach --wsl`); the phone
+asks to trust the computer once.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the rootless (iphoneos-arm64) and rootful (iphoneos-arm) .deb packages into ./packages.
-# Builds from a temporary copy so it also works from Windows/WSL mounts, where dpkg-deb rejects 0777 permissions.
+# Builds from a temporary copy with normalised file modes: dpkg-deb rejects group/world-writable files, which
+# a checkout can have (umask, DrvFs/NFS/SMB mounts).
 set -euo pipefail
 
 : "${THEOS:=$HOME/theos}"

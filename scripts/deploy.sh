@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 # One-step install on the phone: build the tweak, inject it into the decrypted Alza IPA, sign it with the
-# certificate in ./signing and install it over USB or Wi-Fi (Apple Devices / iTunes Wi-Fi sync).
+# certificate in ./signing and install it over USB.
 #
-# Usage (from Windows): deploy.cmd [--no-build]
-#        (from WSL):     scripts/deploy.sh [--no-build]
+# Usage: scripts/deploy.sh [--no-build]
 #
-# Needs (WSL): Theos, cyan (pyzule-rw), zsign. Needs (Windows): pymobiledevice3 and the Apple Devices app
-# (USB driver); the phone must trust this computer.
-# signing/cert.p12 + signing/profile.mobileprovision: the certificate the phone already trusts (e.g. the one
-# Feather uses). signing/password (optional) holds the .p12 password; default "flarestore".
+# Needs: Theos, cyan (pyzule-rw), zsign, pymobiledevice3 and usbmuxd (see README); the phone must trust this
+# computer. signing/cert.p12 + signing/profile.mobileprovision: the certificate the phone already trusts (e.g.
+# the one Feather uses). signing/password (optional) holds the .p12 password; default "flarestore".
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,8 +26,7 @@ for f in Alza-Decrypted.ipa signing/cert.p12 signing/profile.mobileprovision; do
 done
 PASSWORD="flarestore"
 [ -f signing/password ] && PASSWORD="$(tr -d '\r\n' < signing/password)"
-PMD3="$(command -v pymobiledevice3.exe || command -v pymobiledevice3 || true)"
-[ -n "$PMD3" ] || { echo "pymobiledevice3 not found (Windows: uv tool install --python 3.12 pymobiledevice3)" >&2; exit 1; }
+command -v pymobiledevice3 >/dev/null || { echo "pymobiledevice3 not found (uv tool install pymobiledevice3)" >&2; exit 1; }
 
 if [ "$BUILD" = 1 ]; then
     echo "==> Building"
@@ -47,9 +44,5 @@ echo "==> Signing"
 zsign -q -k signing/cert.p12 -p "$PASSWORD" -m signing/profile.mobileprovision -z 1 -o "$ROOT/Alza-ellafyi.ipa" "$WORK/injected.ipa"
 
 echo "==> Installing on the phone"
-IPA="$ROOT/Alza-ellafyi.ipa"
-case "$PMD3" in
-    *.exe) IPA="$(wslpath -w "$IPA")" ;;
-esac
-"$PMD3" apps install "$IPA"
+pymobiledevice3 apps install "$ROOT/Alza-ellafyi.ipa"
 echo "==> Done"
