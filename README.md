@@ -45,7 +45,7 @@ scripts/release.sh    # release .debs + unsigned Alza_<app>_AlzaTweak_<ver>.ipa 
 
 `scripts/deploy.sh [--no-build]` builds the rootless package, injects it into `Alza-Decrypted.ipa` with cyan,
 signs it with zsign using `signing/cert.p12` + `signing/profile.mobileprovision` (password in
-`signing/password`, default `flarestore`) and installs it over USB. Needs:
+`signing/password`) and installs it over USB. Needs:
 
 ```sh
 sudo apt install usbmuxd                     # USB transport for the phone
