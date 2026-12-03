@@ -16,12 +16,12 @@ Objective-C runtime, so injectors do not need to bundle a hooking library.
 | **Smart link sharing** — fxalza.cz / sk.fxalza.cz product links, strip *„Odesláno z aplikace Alza…“* | Applied to everything the app shares (share sheet items) or copies (pasteboard) that mentions Alza. The AlzaPlus+ referral dialog (*Sdílet i svůj kód?*) previews the fxalza link without the label, and *Nabízet sdílení kódu AlzaPlus+* turns the dialog back on after *Příště se neptat* (shown once Alza has stored that choice; applies after an app restart). |
 | **Hide Alzee assistant** (off by default) | Overrides Alza's own bubble visibility preference (`button_visibility_key`) and its remote `isMagicButtonHideEnabled` flag. Hides immediately when Alza already allows hiding, otherwise after an app restart. |
 | **Startup & animation tweaks** — skip the Christmas splash, animation speed *Normální / 2× / 4× / Vypnuto* | The splash setting filters Alza's remote `isChristmasModeEnabled` flag and is offered only while Alza's seasonal mode was on at the last start. Animation speed scales the app windows' Core Animation speed (UIKit transitions such as opening a product; animations SwiftUI drives itself are not affected). |
-| Settings card in *Menu → Nastavení a zabezpečení* | A *ellafyi – Rozšíření pro Alzu* row at the top of Alza's own *Menu → Nastavení a zabezpečení* screen opens the settings dialog; it also opens by **shaking the phone**, **long-pressing the product panel**, or **⚙︎** in the benefit prices dialog. |
+| Settings card in *Menu → Nastavení a zabezpečení* | A round ⚙︎ button next to Alza's back button on its own *Menu → Nastavení a zabezpečení* screen opens the settings dialog; it also opens by **shaking the phone**, **long-pressing the product panel**, or **⚙︎** in the benefit prices dialog. *Kopírovat diagnostiku* at the bottom of the dialog copies a report about the screen underneath (views, scroll insets, recent log). |
 
-The chart and the benefit prices button sit at the top of the product page content and scroll with it. With
-*Panel v obsahu stránky* off they float over the page instead (drag to move, position remembered); they also
-float while a screen has no scroll view yet. Czech or Slovak texts are chosen from the detected market
-(API `country=`, price currency, locale).
+The chart and the benefit prices button sit at the top of the product page content and scroll with it when the
+page's scroll view accepts an extra top inset; otherwise, or with *Panel v obsahu stránky* off, they float below
+Alza's top bar buttons (drag to move, position remembered). Czech or Slovak texts are chosen from the detected
+market (API `country=`, price currency, locale).
 
 ## Install
 
