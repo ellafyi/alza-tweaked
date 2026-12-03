@@ -1,11 +1,11 @@
-// Ports of upstream v1.10–v1.11 app tweaks: hide the Alzee assistant bubble, animation speed and the
-// AlzaPlus+ referral share dialog (preview link + "Příště se neptat" switch).
+// Ports of upstream v1.10–v1.11 app tweaks: hide the Alzee assistant bubble and the AlzaPlus+ referral share
+// dialog (preview link + "Příště se neptat" switch).
 
 #import <Foundation/Foundation.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Constructor-time hooks (Remote Config flags, NSUserDefaults, window animation speed).
+/// Constructor-time hooks (Remote Config flags, NSUserDefaults).
 void AZInstallAppTweakHooks(void);
 /// Hooks on Kotlin/Native-exported classes whose methods only exist once the Kotlin runtime is up;
 /// cheap to call repeatedly (retries until the classes are ready).

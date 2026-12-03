@@ -5,12 +5,9 @@
 #import "AZDraw.h"
 
 static const uint32_t kGreen = 0x00A651;
-// Animation duration multipliers of the "Rýchlosť animácií" segments (upstream AlzaUiTweaksPatch)
-static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
 
 @implementation AZSettingsViewController {
     NSArray<UIButton *> *_segments;
-    NSArray<UIButton *> *_animationSegments;
     AZLabel *_chartDesc;
     UIColor *_textNormal, *_textMuted;
 }
@@ -97,20 +94,6 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
                                                            : @"Skryje plovoucí bublinu AI asistenta v katalogu a objednávkách. Pokud bublina nezmizí hned, restartujte aplikaci.")
                                                     on:AZCore.isAlzeeHidden
                                                 action:@selector(alzeeChanged:)]];
-
-    // 7. Animation speed
-    [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
-    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Rýchlosť animácií" : @"Rychlost animací") size:14 bold:YES color:_textNormal]];
-    NSArray *animTitles = sk ? @[@"Normálna", @"2× rýchlo", @"4× rýchlo", @"Vypnuté"] : @[@"Normální", @"2× rychle", @"4× rychle", @"Vypnuto"];
-    NSArray<UIButton *> *animButtons;
-    [stack addArrangedSubview:AZSpacer(8)];
-    [stack addArrangedSubview:[self segmentedControlWithTitles:animTitles action:@selector(animationTapped:) buttons:&animButtons]];
-    _animationSegments = animButtons;
-    [stack addArrangedSubview:AZSpacer(6)];
-    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Zrýchli animácie v aplikácii, napr. otváranie a zatváranie produktov. Prejaví sa hneď."
-                                                         : @"Zrychlí animace v aplikaci, např. otevírání a zavírání produktů. Projeví se hned.")
-                                                size:12 bold:NO color:_textMuted]];
-    [self updateAnimationSegments];
 
     // Diagnostics for placement problems
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
@@ -214,15 +197,6 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
     _chartDesc.hidden = _chartDesc.text.length == 0;
 }
 
-- (void)updateAnimationSegments {
-    double current = AZCore.animationDurationScale;
-    NSInteger active = 0;
-    for (NSInteger i = 0; i < (NSInteger)(sizeof(kAnimationScales) / sizeof(kAnimationScales[0])); i++) {
-        if (fabs(kAnimationScales[i] - current) < 0.001) active = i;
-    }
-    [self styleSegments:_animationSegments activeIndex:active];
-}
-
 - (void)segmentTapped:(UIButton *)sender {
     [AZCore setChartMode:(AZChartMode)sender.tag];
     [self updateSegments];
@@ -251,11 +225,6 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
 - (void)alzeeChanged:(UISwitch *)sw {
     [AZCore setAlzeeHidden:sw.on];
     AZAlzeeSettingDidChange();
-}
-
-- (void)animationTapped:(UIButton *)sender {
-    [AZCore setAnimationDurationScale:kAnimationScales[sender.tag]];
-    [self updateAnimationSegments];
 }
 
 - (void)close {

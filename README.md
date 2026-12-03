@@ -16,7 +16,6 @@ Objective-C runtime, so injectors do not need to bundle a hooking library.
 | Link sharing | Shared and copied product links use fxalza.cz and drop „Odesláno z aplikace Alza“. |
 | AlzaPlus+ share dialog | Preview shows the fxalza link; the dialog can be switched off or back on („Příště se neptat“). |
 | Hide Alzee | Hides the floating AI assistant bubble. |
-| Animation speed | Normal, 2×, 4× or off. |
 | Settings | ⚙︎ in Menu → Nastavení a zabezpečení, shaking the phone, or long-pressing the product panel. |
 
 ## Install

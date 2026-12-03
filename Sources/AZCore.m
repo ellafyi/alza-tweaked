@@ -19,7 +19,6 @@ static NSString *const kPrefPromoTradeIn = @"benefit_promo_trade_in";
 static NSString *const kPrefDockOffset = @"dock_offset";
 static NSString *const kPrefPanelEmbedded = @"panel_embedded";
 static NSString *const kPrefHideAlzee = @"hide_alzee_button";
-static NSString *const kPrefAnimationScale = @"animation_speed_scale";
 
 // Alza's Firebase Remote Config flags (same keys as the Android app's shared Kotlin core)
 static NSString *const kRemoteMagicButtonHide = @"isMagicButtonHideEnabled";
@@ -156,17 +155,6 @@ static NSMutableDictionary<NSString *, AZProductInfo *> *sProducts;
 
 + (BOOL)isAlzeeHidden { return [self boolForKey:kPrefHideAlzee fallback:NO]; }
 + (void)setAlzeeHidden:(BOOL)hidden { [self setBool:hidden forKey:kPrefHideAlzee]; }
-
-+ (double)animationDurationScale {
-    id v = [self.defaults objectForKey:kPrefAnimationScale];
-    double scale = v ? [v doubleValue] : 1.0;
-    return (scale >= 0 && scale <= 1.0) ? scale : 1.0;
-}
-
-+ (void)setAnimationDurationScale:(double)scale {
-    [self.defaults setDouble:scale forKey:kPrefAnimationScale];
-    [self postSettingsChanged];
-}
 
 + (BOOL)filterRemoteConfigBool:(BOOL)value forKey:(NSString *)key {
     // Alzee: bubble visible = !flag || visibilityPref; hiding needs the flag on so the (overridden) pref counts.

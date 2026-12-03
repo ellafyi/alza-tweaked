@@ -56,13 +56,10 @@ typedef NS_ENUM(NSInteger, AZChartMode) {
 + (BOOL)isProductPanelEmbedded;
 + (void)setProductPanelEmbedded:(BOOL)embedded;
 
-// MARK: App tweaks (upstream "Hide Alzee", "Startup & Animation Tweaks", AlzaPlus+ referral dialog)
+// MARK: App tweaks (upstream "Hide Alzee", AlzaPlus+ referral dialog)
 /// Hides the floating Alzee assistant bubble. Off by default.
 + (BOOL)isAlzeeHidden;
 + (void)setAlzeeHidden:(BOOL)hidden;
-/// Animation duration multiplier: 1 = Alza default, 0.5 = 2× faster, 0.25 = 4× faster, 0 = off.
-+ (double)animationDurationScale;
-+ (void)setAnimationDurationScale:(double)scale;
 /// Filters a boolean Alza reads from Firebase Remote Config (isMagicButtonHideEnabled).
 + (BOOL)filterRemoteConfigBool:(BOOL)value forKey:(NSString *)key;
 /// Alza's own "Příště se neptat" choice of the AlzaPlus+ referral share dialog, kept by the Kotlin core

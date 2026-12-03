@@ -7,7 +7,6 @@
 //                                                     forced on while hiding
 //   SharedPreferences "button_visibility_key"       → -[NSUserDefaults objectForKey:/boolForKey:] (Kotlin
 //                                                     multiplatform-settings NSUserDefaultsSettings)
-//   Compose MotionDurationScale                     → UIWindow layer speed (UIKit/Core Animation transitions)
 //   ProductDetailReferralShareParams.getShareUrl    → -[SharedProductDetailReferralShareViewState shareUrl /
 //   + "Odesláno z aplikace Alza:" preview label        previewReferralMessage] (read by the SwiftUI dialog)
 //   referral settings store "productDetailReferralShare" → NSUserDefaults suite of that name (see AZCore)
@@ -69,32 +68,12 @@ static BOOL hook_UD_boolForKey(NSUserDefaults *self, SEL _cmd, NSString *key) {
     return orig_UD_boolForKey(self, _cmd, key);
 }
 
-
 void AZAlzeeSettingDidChange(void) {
     NSArray<NSUserDefaults *> *targets;
     @synchronized (gAlzeeDefaults) { targets = gAlzeeDefaults.allObjects; }
     // multiplatform-settings listeners re-read the key (through the hooks above) on this notification.
     for (NSUserDefaults *d in targets) {
         [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:d];
-    }
-}
-
-// MARK: - Animation speed
-
-static float AZLayerSpeed(void) {
-    double scale = AZCore.animationDurationScale;
-    return scale < 0.01 ? 100.0f : (float)(1.0 / scale); // "off": transitions finish within a few ms
-}
-
-static void AZApplyAnimationSpeedToWindow(UIWindow *window, float speed) {
-    if (window.layer.speed != speed) window.layer.speed = speed;
-}
-
-static void AZApplyAnimationSpeed(void) {
-    float speed = AZLayerSpeed();
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class]) continue;
-        for (UIWindow *w in ((UIWindowScene *)scene).windows) AZApplyAnimationSpeedToWindow(w, speed);
     }
 }
 
@@ -189,12 +168,4 @@ void AZInstallAppTweakHooks(void) {
 
     AZHook(NSUserDefaults.class, @selector(objectForKey:), (IMP)hook_UD_objectForKey, (IMP *)&orig_UD_objectForKey);
     AZHook(NSUserDefaults.class, @selector(boolForKey:), (IMP)hook_UD_boolForKey, (IMP *)&orig_UD_boolForKey);
-
-    NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
-    [nc addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue
-                usingBlock:^(NSNotification *n) {
-        if ([n.object isKindOfClass:UIWindow.class]) AZApplyAnimationSpeedToWindow(n.object, AZLayerSpeed());
-    }];
-    [nc addObserverForName:AZSettingsDidChangeNotification object:nil queue:NSOperationQueue.mainQueue
-                usingBlock:^(NSNotification *n) { AZApplyAnimationSpeed(); }];
 }
