@@ -6,7 +6,7 @@
 #
 # Needs: Theos, cyan (pyzule-rw), zsign, pymobiledevice3 and usbmuxd (see README); the phone must trust this
 # computer. signing/cert.p12 + signing/profile.mobileprovision: the certificate the phone already trusts (e.g.
-# the one Feather uses). signing/password (optional) holds the .p12 password; default "flarestore".
+# the one Feather uses). signing/password (optional) holds the .p12 password; default "<PASSWORD>".
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,7 +24,7 @@ done
 for f in Alza-Decrypted.ipa signing/cert.p12 signing/profile.mobileprovision; do
     [ -f "$f" ] || { echo "missing $f" >&2; exit 1; }
 done
-PASSWORD="flarestore"
+PASSWORD="<PASSWORD>"
 [ -f signing/password ] && PASSWORD="$(tr -d '\r\n' < signing/password)"
 command -v pymobiledevice3 >/dev/null || { echo "pymobiledevice3 not found (uv tool install pymobiledevice3)" >&2; exit 1; }
 
