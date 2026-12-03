@@ -4,6 +4,7 @@
 #import "AZUI.h"
 #import "AZPriceHistoryChartView.h"
 #import "AZBenefitPricesButtonView.h"
+#import "AZScrollSlot.h"
 #import "AZSettingsViewController.h"
 
 static const void *kBoundIdKey = &kBoundIdKey;
@@ -129,27 +130,28 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
     UIStackView *_stack;
     AZPriceHistoryChartView *_chart;
     AZBenefitPricesButtonView *_benefit;
+    NSLayoutConstraint *_compactWidth;
+    // Embedded: inside the page's scroll view, above the content. Floating: pinned over the page
+    // (fallback while the screen has no scroll view, or when the user prefers it).
+    AZScrollSlot *_slot;
     NSLayoutConstraint *_top;
     CGFloat _panStartOffset;
-    NSLayoutConstraint *_compactWidth;
 }
 
 + (void)attachToViewController:(UIViewController *)vc commodityId:(NSString *)commodityId {
     if (!vc.isViewLoaded) return;
     AZProductDock *dock = objc_getAssociatedObject(vc, kDockKey);
-    if (!dock || dock.superview != vc.view) {
-        [dock removeFromSuperview];
+    if (!dock) {
         dock = [[AZProductDock alloc] initWithHost:vc];
         objc_setAssociatedObject(vc, kDockKey, dock, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     [dock bindCommodityId:commodityId];
-    [vc.view bringSubviewToFront:dock];
+    [dock place];
 }
 
 - (instancetype)initWithHost:(UIViewController *)host {
     if ((self = [super initWithFrame:CGRectZero])) {
         _host = host;
-        self.translatesAutoresizingMaskIntoConstraints = NO;
         self.layer.zPosition = 1000;
 
         _stack = [UIStackView new];
@@ -157,15 +159,7 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
         _stack.spacing = 6;
         _stack.translatesAutoresizingMaskIntoConstraints = NO;
         [self addSubview:_stack];
-
-        UIView *root = host.view;
-        [root addSubview:self];
-        UILayoutGuide *safe = root.safeAreaLayoutGuide;
-        _top = [self.topAnchor constraintEqualToAnchor:safe.topAnchor constant:AZCore.dockOffset];
         [NSLayoutConstraint activateConstraints:@[
-            _top,
-            [self.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],
-            [self.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
             [_stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
             [_stack.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
             [_stack.topAnchor constraintEqualToAnchor:self.topAnchor],
@@ -187,7 +181,66 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
+    [_slot detach];
 }
+
+- (BOOL)isEmbedded {
+    return _slot.scrollView != nil;
+}
+
+// MARK: Placement
+
+- (void)place {
+    UIViewController *host = _host;
+    if (!host.isViewLoaded) return;
+    if (AZCore.isProductPanelEmbedded) {
+        if (!_slot) {
+            __weak typeof(self) weakSelf = self;
+            _slot = [[AZScrollSlot alloc] initWithView:self rootView:host.view heightForWidth:^CGFloat(CGFloat width) {
+                return [weakSelf fittingHeightForWidth:width];
+            }];
+            _slot.attachmentChanged = ^(BOOL embedded) {
+                if (!embedded) [weakSelf placeFloating];
+            };
+        }
+        if ([_slot update]) return;
+    } else if (_slot) {
+        [_slot detach];
+        _slot = nil;
+    }
+    [self placeFloating];
+}
+
+/// Pinned below the top safe area at the user's drag offset (also the fallback until a page scroll view exists).
+- (void)placeFloating {
+    UIViewController *host = _host;
+    UIView *root = host.view;
+    if (!root) return;
+    if (self.superview != root) {
+        [self removeFromSuperview];
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        [root addSubview:self];
+        UILayoutGuide *safe = root.safeAreaLayoutGuide;
+        _top = [self.topAnchor constraintEqualToAnchor:safe.topAnchor constant:AZCore.dockOffset];
+        [NSLayoutConstraint activateConstraints:@[
+            _top,
+            [self.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],
+            [self.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
+        ]];
+        self.hidden = _stack.arrangedSubviews.count == 0;
+    }
+    [root bringSubviewToFront:self];
+    [self clampOffsetAnimated:NO];
+}
+
+- (CGFloat)fittingHeightForWidth:(CGFloat)width {
+    if (_stack.arrangedSubviews.count == 0) return 0;
+    return [self systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
+               withHorizontalFittingPriority:UILayoutPriorityRequired
+                     verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height;
+}
+
+// MARK: Content
 
 - (void)bindCommodityId:(NSString *)commodityId {
     BOOL changed = ![commodityId isEqualToString:_commodityId];
@@ -237,7 +290,8 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
     }
 
     self.hidden = _stack.arrangedSubviews.count == 0;
-    [self clampOffsetAnimated:NO];
+    if (self.isEmbedded) [_slot update];
+    else [self clampOffsetAnimated:NO];
 }
 
 - (void)applyShadow:(UIView *)v {
@@ -249,6 +303,7 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
 
 - (void)settingsChanged {
     [self rebuild];
+    [self place];
     [_benefit setNeedsDisplay];
 }
 
@@ -257,6 +312,13 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
 }
 
 - (void)animateLayout {
+    if (self.isEmbedded) {
+        [UIView animateWithDuration:0.2 animations:^{
+            [self->_slot update];
+            [self layoutIfNeeded];
+        }];
+        return;
+    }
     [UIView animateWithDuration:0.2 animations:^{
         [self.superview layoutIfNeeded];
     } completion:^(BOOL finished) {
@@ -271,6 +333,14 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
         if (target && !target.hidden && CGRectContainsPoint([target convertRect:target.bounds toView:self], point)) return YES;
     }
     return NO;
+}
+
+// MARK: Gestures
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
+    // Dragging only repositions the floating panel; embedded, vertical drags scroll the page.
+    if ([gesture isKindOfClass:UIPanGestureRecognizer.class] && gesture.view == self) return !self.isEmbedded;
+    return [super gestureRecognizerShouldBegin:gesture];
 }
 
 - (void)handlePan:(UIPanGestureRecognizer *)pan {
@@ -303,6 +373,7 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
 }
 
 - (void)clampOffsetAnimated:(BOOL)animated {
+    if (self.isEmbedded || !_top || self.superview != _host.view) return;
     [self.superview layoutIfNeeded];
     CGFloat clamped = [self clamp:AZCore.dockOffset];
     if (fabs(clamped - _top.constant) < 0.5) return;

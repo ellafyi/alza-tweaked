@@ -11,10 +11,13 @@
 //   ProductDetailReferralShareParams.getShareUrl    → -[SharedProductDetailReferralShareViewState shareUrl /
 //   + "Odesláno z aplikace Alza:" preview label        previewReferralMessage] (read by the SwiftUI dialog)
 //   referral settings store "productDetailReferralShare" → NSUserDefaults (see AZCore)
+//   (Settings screen Compose injection)             → -[SharedMviViewModel sendIntent…] sees the Settings &
+//                                                     Security screen's intents → AZSettingsEntry row
 
 #import <UIKit/UIKit.h>
 #import "AZAppTweaks.h"
 #import "AZRuntime.h"
+#import "AZSettingsEntry.h"
 
 // MARK: - Firebase Remote Config flags
 
@@ -119,21 +122,71 @@ static NSString *hook_RS_preview(id self, SEL _cmd) {
     return [text isKindOfClass:NSString.class] ? [AZCore processReferralPreviewText:text] : text;
 }
 
-static BOOL gDeferredHooksDone;
+// MARK: - Kotlin MVI view models (which Alza screen is active)
+
+static void AZNoteIntent(id intent) {
+    const char *name = intent ? object_getClassName(intent) : NULL;
+    static const char kSettingsPrefix[] = "SharedSettingsAndSecuritySettingsIntent";
+    if (name && strncmp(name, kSettingsPrefix, sizeof(kSettingsPrefix) - 1) == 0) [AZSettingsEntry noteSettingsScreenActivity];
+}
+
+static void (*orig_MVI_send)(id, SEL, id, id);
+static void hook_MVI_send(id self, SEL _cmd, id intent, id completionHandler) {
+    AZNoteIntent(intent);
+    orig_MVI_send(self, _cmd, intent, completionHandler);
+}
+
+static void (*orig_MVI_accept)(id, SEL, id);
+static void hook_MVI_accept(id self, SEL _cmd, id intent) {
+    AZNoteIntent(intent);
+    orig_MVI_accept(self, _cmd, intent);
+}
+
+// MARK: - Deferred installation
+
+/// Kotlin/Native attaches exported methods at runtime: returns NO (retry later) until `sel` exists on `cls`.
+static BOOL AZHookWhenReady(const char *className, SEL sel, IMP replacement, IMP *orig, BOOL *gaveUp) {
+    Class cls = objc_getClass(className);
+    if (!cls) {
+        AZLog(@"%s not found", className);
+        *gaveUp = YES;
+        return NO;
+    }
+    Method m = class_getInstanceMethod(cls, sel);
+    if (!m) return NO;
+    return AZHook(cls, sel, replacement, orig);
+}
 
 void AZInstallDeferredAppTweakHooks(void) {
-    if (gDeferredHooksDone) return;
-    Class state = objc_getClass("SharedProductDetailReferralShareViewState");
-    if (!state) {
-        gDeferredHooksDone = YES;
-        AZLog(@"referral share view state class not found");
-        return;
+    static BOOL referralDone, mviSendDone, mviAcceptDone;
+    BOOL gaveUp = NO;
+    if (!referralDone) {
+        if (AZHookWhenReady("SharedProductDetailReferralShareViewState", @selector(shareUrl),
+                            (IMP)hook_RS_shareUrl, (IMP *)&orig_RS_shareUrl, &gaveUp)) {
+            Class state = objc_getClass("SharedProductDetailReferralShareViewState");
+            AZHook(state, NSSelectorFromString(@"previewReferralMessage"), (IMP)hook_RS_preview, (IMP *)&orig_RS_preview);
+            referralDone = YES;
+        }
+        referralDone |= gaveUp;
     }
-    // Kotlin/Native attaches the exported methods at runtime; retry on a later screen until they exist.
-    if (!class_getInstanceMethod(state, @selector(shareUrl))) return;
-    gDeferredHooksDone = YES;
-    AZHook(state, @selector(shareUrl), (IMP)hook_RS_shareUrl, (IMP *)&orig_RS_shareUrl);
-    AZHook(state, NSSelectorFromString(@"previewReferralMessage"), (IMP)hook_RS_preview, (IMP *)&orig_RS_preview);
+    if (!mviSendDone) {
+        gaveUp = NO;
+        mviSendDone = AZHookWhenReady("SharedMviViewModel", NSSelectorFromString(@"sendIntentIntent:completionHandler:"),
+                                      (IMP)hook_MVI_send, (IMP *)&orig_MVI_send, &gaveUp) || gaveUp;
+    }
+    if (!mviAcceptDone) {
+        Class mvi = objc_getClass("SharedMviViewModel");
+        Method m = mvi ? class_getInstanceMethod(mvi, NSSelectorFromString(@"acceptIntentIntent:")) : NULL;
+        if (!mvi) {
+            mviAcceptDone = YES;
+        } else if (m) {
+            // Only a void -acceptIntentIntent: can be wrapped by hook_MVI_accept
+            if (method_getTypeEncoding(m)[0] == 'v') {
+                AZHook(mvi, NSSelectorFromString(@"acceptIntentIntent:"), (IMP)hook_MVI_accept, (IMP *)&orig_MVI_accept);
+            }
+            mviAcceptDone = YES;
+        }
+    }
 }
 
 // MARK: - Install

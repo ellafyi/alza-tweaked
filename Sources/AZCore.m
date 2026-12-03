@@ -17,6 +17,7 @@ static NSString *const kPrefPromoAlzaPlus = @"benefit_promo_alzaplus";
 static NSString *const kPrefPromoCashback = @"benefit_promo_cashback";
 static NSString *const kPrefPromoTradeIn = @"benefit_promo_trade_in";
 static NSString *const kPrefDockOffset = @"dock_offset";
+static NSString *const kPrefPanelEmbedded = @"panel_embedded";
 static NSString *const kPrefHideAlzee = @"hide_alzee_button";
 static NSString *const kPrefSkipChristmasSplash = @"skip_christmas_splash";
 static NSString *const kPrefChristmasModeActive = @"christmas_mode_active";
@@ -136,6 +137,8 @@ static NSMutableDictionary<NSString *, AZProductInfo *> *sProducts;
 
 + (BOOL)suppressPasteboardProcessing { return sSuppressPasteboard; }
 + (void)setSuppressPasteboardProcessing:(BOOL)value { sSuppressPasteboard = value; }
++ (BOOL)isProductPanelEmbedded { return [self boolForKey:kPrefPanelEmbedded fallback:YES]; }
++ (void)setProductPanelEmbedded:(BOOL)embedded { [self setBool:embedded forKey:kPrefPanelEmbedded]; }
 
 // MARK: App tweaks
 

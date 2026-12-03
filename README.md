@@ -16,10 +16,12 @@ Objective-C runtime, so injectors do not need to bundle a hooking library.
 | **Smart link sharing** — fxalza.cz / sk.fxalza.cz product links, strip *„Odesláno z aplikace Alza…“* | Applied to everything the app shares (share sheet items) or copies (pasteboard) that mentions Alza. The AlzaPlus+ referral dialog (*Sdílet i svůj kód?*) previews the fxalza link without the label, and *Nabízet sdílení kódu AlzaPlus+* turns the dialog back on after *Příště se neptat* (shown once Alza has stored that choice; applies after an app restart). |
 | **Hide Alzee assistant** (off by default) | Overrides Alza's own bubble visibility preference (`button_visibility_key`) and its remote `isMagicButtonHideEnabled` flag. Hides immediately when Alza already allows hiding, otherwise after an app restart. |
 | **Startup & animation tweaks** — skip the Christmas splash, animation speed *Normální / 2× / 4× / Vypnuto* | The splash setting filters Alza's remote `isChristmasModeEnabled` flag and is offered only while Alza's seasonal mode was on at the last start. Animation speed scales the app windows' Core Animation speed (UIKit transitions such as opening a product; animations SwiftUI drives itself are not affected). |
-| Settings card in *Menu → Nastavení a zabezpečení* | Settings dialog, opened by **shaking the phone**, **long-pressing the product panel**, or **⚙︎** in the benefit prices dialog. |
+| Settings card in *Menu → Nastavení a zabezpečení* | A *ellafyi – Rozšíření pro Alzu* row at the top of Alza's own *Menu → Nastavení a zabezpečení* screen opens the settings dialog; it also opens by **shaking the phone**, **long-pressing the product panel**, or **⚙︎** in the benefit prices dialog. |
 
-The panel can be dragged vertically; its position is remembered. Czech or Slovak texts are chosen from the
-detected market (API `country=`, price currency, locale).
+The chart and the benefit prices button sit at the top of the product page content and scroll with it. With
+*Panel v obsahu stránky* off they float over the page instead (drag to move, position remembered); they also
+float while a screen has no scroll view yet. Czech or Slovak texts are chosen from the detected market
+(API `country=`, price currency, locale).
 
 ## Install
 
@@ -61,12 +63,13 @@ but renders with SwiftUI, so the port hooks stable system APIs instead:
 | `ShareCommand.Companion.share` | `-[UIActivityViewController initWithActivityItems:applicationActivities:]` (strings, URLs, item sources) and `UIPasteboard` writers |
 | `ProductDetailParams` / `GodFragment.onCreateView` (which product is open) | `AZURLProtocol` sees the app's `webapi.alza.cz/api/commodity/v1/<id>/detailPriceInfo*` request (plus other product-scoped URLs); `-[UIViewController viewDidAppear:]` binds the id to the screen that appeared |
 | `ProductPrices.getAlternativePrice()` (compact mode) | `AZURLProtocol` nulls `alternativePriceTag` in the `detailPriceInfo` response; the same response provides the price box (discount header, currency) |
-| Compose `AndroidView` injection in the price section | `AZProductDock` added to the product screen's view |
 | Remote `isChristmasModeEnabled` / `isMagicButtonHideEnabled` flags | `-[AppCommon.FirebaseRemoteConfigSdkTools getBooleanKey:]` (Swift bridge the Kotlin core reads Firebase Remote Config through) |
 | SharedPreferences `button_visibility_key` (Alzee) | `-[NSUserDefaults objectForKey:]` / `boolForKey:` for that key (Kotlin multiplatform-settings on `NSUserDefaults`) |
 | Compose `MotionDurationScale` | `UIWindow.layer.speed` of the app's windows |
 | `ProductDetailReferralShareParams.getShareUrl` + preview label | `-[SharedProductDetailReferralShareViewState shareUrl / previewReferralMessage]`, hooked once Kotlin/Native has attached the exported methods |
 | Referral settings store (`productDetailReferralShare`) | Alza's stored choice in `NSUserDefaults` (standard and suites the app creates) |
+| Compose `AndroidView` injection in the price section / Menu settings card | `AZScrollSlot`: extra top `contentInset` on the screen's main `UIScrollView` (behind SwiftUI `ScrollView`/`List`) with the view placed in it |
+| Settings screen detection | `-[SharedMviViewModel sendIntentIntent:completionHandler:]` receiving `SharedSettingsAndSecuritySettingsIntent…`, or the screen title |
 
 `AZURLProtocol` is installed into every `NSURLSession` configuration (`+sessionWithConfiguration:…` hook) and
 registered globally. It only intercepts `GET …/detailPriceInfo*` on Alza hosts; every other request is only
@@ -82,7 +85,9 @@ observed.
   static analysis of Alza 2026.24.0 (symbols and Kotlin string literals), not by running them.
 - Shares created with `UIActivityItemsConfiguration` (SwiftUI `ShareLink`) are not rewritten; copying from such a
   share sheet still is (pasteboard hook).
-- The panel floats over the product page instead of being laid out inside the SwiftUI price section.
+- The panel sits above the product page content (images included), not inside the SwiftUI price section:
+  SwiftUI content cannot be split from the outside. If SwiftUI resets the scroll view's insets the tweak
+  re-applies them within half a second.
 
 ## Credits & license
 

@@ -13,6 +13,7 @@
 #import "AZAppTweaks.h"
 #import "AZURLProtocol.h"
 #import "AZProductTracker.h"
+#import "AZSettingsEntry.h"
 #import "AZSettingsViewController.h"
 
 // MARK: - Text processing for share / copy
@@ -176,6 +177,7 @@ static void hook_VC_viewDidAppear(UIViewController *self, SEL _cmd, BOOL animate
     orig_VC_viewDidAppear(self, _cmd, animated);
     AZInstallDeferredAppTweakHooks();
     [AZProductTracker viewControllerDidAppear:self];
+    [AZSettingsEntry viewControllerDidAppear:self];
 }
 
 // MARK: - UIWindow (shake → settings)

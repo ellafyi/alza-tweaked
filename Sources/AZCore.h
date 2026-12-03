@@ -52,6 +52,9 @@ typedef NS_ENUM(NSInteger, AZChartMode) {
 /// Vertical offset of the floating product dock below the top safe area (points).
 + (CGFloat)dockOffset;
 + (void)setDockOffset:(CGFloat)offset;
+/// Product panel embedded in the page content (scrolls with it) instead of floating over the page.
++ (BOOL)isProductPanelEmbedded;
++ (void)setProductPanelEmbedded:(BOOL)embedded;
 
 // MARK: App tweaks (upstream "Hide Alzee", "Startup & Animation Tweaks", AlzaPlus+ referral dialog)
 /// Hides the floating Alzee assistant bubble. Off by default.

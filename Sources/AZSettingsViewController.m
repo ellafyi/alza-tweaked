@@ -62,6 +62,12 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
                                                            : @"Zobrazí v detailu produktu tlačítko pro otevření nabídky všech cenových kategorií a promo akcí.")
                                                     on:AZCore.isBenefitPricesButtonVisible
                                                 action:@selector(benefitChanged:)]];
+    [stack addArrangedSubview:[self dividerWithVerticalMargin:8]];
+    [stack addArrangedSubview:[self switchRowWithTitle:@"Panel v obsahu stránky"
+                                           description:(sk ? @"Graf a cenníky sú súčasťou stránky produktu a posúvajú sa s ňou. Vypnuté: plávajúci panel, ktorý sa dá potiahnuť."
+                                                           : @"Graf a ceníky jsou součástí stránky produktu a posouvají se s ní. Vypnuto: plovoucí panel, který lze přetáhnout.")
+                                                    on:AZCore.isProductPanelEmbedded
+                                                action:@selector(embeddedChanged:)]];
 
     // 4. FxAlza & clean links
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
@@ -120,8 +126,8 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
 
     // iOS: how to get back here
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
-    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Nastavenia otvoríte zatrasením telefónu alebo dlhým podržaním panelu Hlídača v detaile produktu."
-                                                         : @"Nastavení otevřete zatřesením telefonu nebo dlouhým podržením panelu Hlídače v detailu produktu.")
+    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Nastavenia nájdete v Menu → Nastavenie a zabezpečenie, otvoríte ich aj zatrasením telefónu alebo dlhým podržaním panelu Hlídača v detaile produktu."
+                                                         : @"Nastavení najdete v Menu → Nastavení a zabezpečení, otevřete je i zatřesením telefonu nebo dlouhým podržením panelu Hlídače v detailu produktu.")
                                                 size:11 bold:NO color:_textMuted]];
 }
 
@@ -230,6 +236,13 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
     else if (mode == AZChartModeLarge) msg = sk ? @"Veľký graf zapnutý" : @"Velký graf zapnut";
     else msg = sk ? @"Kompaktný graf zapnutý (HomeCredit skrytý)" : @"Kompaktní graf zapnut (HomeCredit skryt)";
     AZShowToast(msg);
+}
+
+- (void)embeddedChanged:(UISwitch *)sw {
+    [AZCore setProductPanelEmbedded:sw.on];
+    BOOL sk = self.sk;
+    AZShowToast(sw.on ? (sk ? @"Panel je súčasťou stránky produktu" : @"Panel je součástí stránky produktu")
+                      : (sk ? @"Plávajúci panel zapnutý" : @"Plovoucí panel zapnut"));
 }
 
 - (void)benefitChanged:(UISwitch *)sw {
