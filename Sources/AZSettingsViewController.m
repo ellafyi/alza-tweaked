@@ -31,7 +31,7 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
     UIStackView *header = [UIStackView new];
     header.axis = UILayoutConstraintAxisHorizontal;
     header.alignment = UIStackViewAlignmentCenter;
-    AZLabel *title = [AZLabel labelWithText:(sk ? @"ellafyi – Rozšírenie pre Alzu" : @"ellafyi – Rozšíření pro Alzu") size:15 bold:YES color:AZColor(kGreen)];
+    AZLabel *title = [AZLabel labelWithText:@"FxAlza" size:15 bold:YES color:AZColor(kGreen)];
     [title setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [header addArrangedSubview:title];
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -44,7 +44,7 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
 
     // 2. Price history (3-state segmented control: Vypnuto / Velký / Kompaktní)
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
-    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Graf cenovej histórie (Hlídač shopov)" : @"Graf historie cen (Hlídač shopů)") size:14 bold:YES color:_textNormal]];
+    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Graf cenovej histórie" : @"Graf historie cen") size:14 bold:YES color:_textNormal]];
     NSArray *chartTitles = sk ? @[@"Vypnutý", @"Veľký", @"Kompaktný"] : @[@"Vypnuto", @"Velký", @"Kompaktní"];
     NSArray<UIButton *> *chartButtons;
     [stack addArrangedSubview:AZSpacer(8)];
@@ -58,9 +58,8 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
 
     // 3. Benefit prices button
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
-    [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Cenníky Alzy (Gold, ISIC, B2B…)" : @"Ceníky Alzy (Gold, ISIC, B2B…)")
-                                           description:(sk ? @"Zobrazí v detaile produktu tlačidlo na otvorenie ponuky všetkých cenových kategórií a promo akcií."
-                                                           : @"Zobrazí v detailu produktu tlačítko pro otevření nabídky všech cenových kategorií a promo akcí.")
+    [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Cenníky Alzy" : @"Ceníky Alzy")
+                                           description:nil
                                                     on:AZCore.isBenefitPricesButtonVisible
                                                 action:@selector(benefitChanged:)]];
     [stack addArrangedSubview:[self dividerWithVerticalMargin:8]];
@@ -73,8 +72,7 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
     // 4. FxAlza & clean links
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
     [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Odkazy cez fxalza.cz" : @"Odkazy přes fxalza.cz")
-                                           description:(sk ? @"Pri zdieľaní a kopírovaní prevedie odkazy na produkty z alza.sk na sk.fxalza.cz (pre bohaté náhľady na Discorde a sieťach)."
-                                                           : @"Při sdílení a kopírování převede odkazy na produkty z alza.cz na fxalza.cz (pro bohaté náhledy na Discordu a sítích).")
+                                           description:nil
                                                     on:AZCore.isFxAlzaLinksEnabled
                                                 action:@selector(fxChanged:)]];
     [stack addArrangedSubview:[self dividerWithVerticalMargin:8]];
@@ -89,8 +87,8 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
     if (referralShown) {
         [stack addArrangedSubview:[self dividerWithVerticalMargin:8]];
         [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Ponúkať zdieľanie kódu AlzaPlus+" : @"Nabízet sdílení kódu AlzaPlus+")
-                                               description:(sk ? @"Pri zdieľaní produktu zobrazí okno s ponukou pridať kód AlzaPlus+. Vypnutie zodpovedá voľbe „Nabudúce sa nepýtať“."
-                                                               : @"Při sdílení produktu zobrazí okno s nabídkou přidat kód AlzaPlus+. Vypnutí odpovídá volbě „Příště se neptat“.")
+                                               description:(sk ? @"Pri zdieľaní produktu zobrazí okno s ponukou pridať kód AlzaPlus+. Vypnutie zodpovedá voľbe „Nabudúce sa nepýtať“. Zmena sa prejaví po reštarte aplikácie."
+                                                               : @"Při sdílení produktu zobrazí okno s nabídkou přidat kód AlzaPlus+. Vypnutí odpovídá volbě „Příště se neptat“. Změna se projeví po restartu aplikace.")
                                                         on:referralShown.boolValue
                                                     action:@selector(referralChanged:)]];
     }
@@ -98,8 +96,8 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
     // 6. Alzee assistant bubble
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
     [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Skryť asistenta Alzee" : @"Skrýt asistenta Alzee")
-                                           description:(sk ? @"Skryje plávajúcu bublinu AI asistenta v katalógu a objednávkach."
-                                                           : @"Skryje plovoucí bublinu AI asistenta v katalogu a objednávkách.")
+                                           description:(sk ? @"Skryje plávajúcu bublinu AI asistenta v katalógu a objednávkach. Ak bublina nezmizne hneď, reštartujte aplikáciu."
+                                                           : @"Skryje plovoucí bublinu AI asistenta v katalogu a objednávkách. Pokud bublina nezmizí hned, restartujte aplikaci.")
                                                     on:AZCore.isAlzeeHidden
                                                 action:@selector(alzeeChanged:)]];
 
@@ -107,8 +105,7 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
     if (AZCore.isChristmasModeActive) {
         [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Preskočiť vianočnú úvodnú obrazovku" : @"Přeskočit vánoční úvodní obrazovku")
-                                               description:(sk ? @"Aplikácia sa spustí bez sviatočnej animácie, ktorá štart zdržuje o pár sekúnd."
-                                                               : @"Aplikace se spustí bez sváteční animace, která start zdržuje o pár sekund.")
+                                               description:nil
                                                         on:AZCore.isChristmasSplashSkipped
                                                     action:@selector(splashChanged:)]];
         [stack addArrangedSubview:[self dividerWithVerticalMargin:8]];
@@ -125,11 +122,8 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
                                                 size:12 bold:NO color:_textMuted]];
     [self updateAnimationSegments];
 
-    // iOS: how to get back here
+    // Diagnostics for placement problems
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
-    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Nastavenia nájdete aj v Menu → Nastavenie a zabezpečenie (ikona ⚙︎ vpravo hore), otvoríte ich aj zatrasením telefónu alebo dlhým podržaním panelu Hlídača v detaile produktu."
-                                                         : @"Nastavení najdete i v Menu → Nastavení a zabezpečení (ikona ⚙︎ vpravo nahoře), otevřete je i zatřesením telefonu nebo dlouhým podržením panelu Hlídače v detailu produktu.")
-                                                size:11 bold:NO color:_textMuted]];
     UIButton *diag = AZButton((sk ? @"Kopírovať diagnostiku" : @"Kopírovat diagnostiku"), AZFont(12, YES), AZColor(kGreen), nil, 0,
                               NSDirectionalEdgeInsetsMake(8, 0, 0, 0), nil);
     diag.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
@@ -144,7 +138,7 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
     AZShowToast(self.sk ? @"Diagnostika skopírovaná do schránky" : @"Diagnostika zkopírována do schránky");
 }
 
-- (UIView *)switchRowWithTitle:(NSString *)title description:(NSString *)description on:(BOOL)on action:(SEL)action {
+- (UIView *)switchRowWithTitle:(NSString *)title description:(nullable NSString *)description on:(BOOL)on action:(SEL)action {
     UIStackView *row = [UIStackView new];
     row.axis = UILayoutConstraintAxisHorizontal;
     row.alignment = UIStackViewAlignmentCenter;
@@ -153,7 +147,7 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
     text.axis = UILayoutConstraintAxisVertical;
     text.spacing = 2;
     [text addArrangedSubview:[AZLabel labelWithText:title size:14 bold:YES color:_textNormal]];
-    [text addArrangedSubview:[AZLabel labelWithText:description size:12 bold:NO color:_textMuted]];
+    if (description) [text addArrangedSubview:[AZLabel labelWithText:description size:12 bold:NO color:_textMuted]];
     [row addArrangedSubview:text];
     UISwitch *sw = [UISwitch new];
     sw.on = on;
@@ -214,20 +208,20 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
     BOOL sk = self.sk;
     AZChartMode mode = AZCore.chartMode;
     [self styleSegments:_segments activeIndex:mode];
+    // Off needs no explanation (the label is hidden)
     switch (mode) {
         case AZChartModeOff:
-            _chartDesc.text = sk ? @"Graf cenovej histórie je skrytý (zobrazuje sa pôvodné rozloženie Alzy)."
-                                 : @"Graf historie cen je skrytý (zobrazuje se původní rozložení Alzy).";
+            _chartDesc.text = nil;
             break;
         case AZChartModeLarge:
-            _chartDesc.text = sk ? @"Zobrazí veľký graf v detaile produktu s možnosťou zbalenia."
-                                 : @"Zobrazí velký graf v detailu produktu s možností sbalení.";
+            _chartDesc.text = sk ? @"Veľký graf s možnosťou zbalenia." : @"Velký graf s možností sbalení.";
             break;
         case AZChartModeCompact:
-            _chartDesc.text = sk ? @"Skryje ponuku splátok (HomeCredit) a zobrazí kompaktný graf v detaile produktu."
-                                 : @"Skryje nabídku splátek (HomeCredit) a zobrazí kompaktní graf v detailu produktu.";
+            _chartDesc.text = sk ? @"Nahradenie HomeCredit ponuky kompaktným grafom cien."
+                                 : @"Nahrazení HomeCredit nabídky kompaktním grafem cen.";
             break;
     }
+    _chartDesc.hidden = _chartDesc.text.length == 0;
 }
 
 - (void)updateAnimationSegments {
@@ -240,73 +234,45 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
 }
 
 - (void)segmentTapped:(UIButton *)sender {
-    AZChartMode mode = (AZChartMode)sender.tag;
-    [AZCore setChartMode:mode];
+    [AZCore setChartMode:(AZChartMode)sender.tag];
     [self updateSegments];
-    BOOL sk = self.sk;
-    NSString *msg;
-    if (mode == AZChartModeOff) msg = sk ? @"Graf cenovej histórie vypnutý" : @"Graf historie cen vypnut";
-    else if (mode == AZChartModeLarge) msg = sk ? @"Veľký graf zapnutý" : @"Velký graf zapnut";
-    else msg = sk ? @"Kompaktný graf zapnutý (HomeCredit skrytý)" : @"Kompaktní graf zapnut (HomeCredit skryt)";
-    AZShowToast(msg);
 }
 
 - (void)embeddedChanged:(UISwitch *)sw {
     [AZCore setProductPanelEmbedded:sw.on];
-    BOOL sk = self.sk;
-    AZShowToast(sw.on ? (sk ? @"Panel je súčasťou stránky produktu" : @"Panel je součástí stránky produktu")
-                      : (sk ? @"Plávajúci panel zapnutý" : @"Plovoucí panel zapnut"));
 }
 
 - (void)benefitChanged:(UISwitch *)sw {
     [AZCore setBenefitPricesButtonVisible:sw.on];
-    BOOL sk = self.sk;
-    AZShowToast(sw.on ? (sk ? @"Cenníky Alzy zapnuté" : @"Ceníky Alzy zapnuty") : (sk ? @"Cenníky Alzy vypnuté" : @"Ceníky Alzy vypnuty"));
 }
 
 - (void)fxChanged:(UISwitch *)sw {
     [AZCore setFxAlzaLinksEnabled:sw.on];
-    BOOL sk = self.sk;
-    AZShowToast(sw.on ? (sk ? @"Odkazy cez fxalza.cz zapnuté" : @"Odkazy přes fxalza.cz zapnuty")
-                      : (sk ? @"Odkazy cez fxalza.cz vypnuté" : @"Odkazy přes fxalza.cz vypnuty"));
 }
 
 - (void)cleanChanged:(UISwitch *)sw {
     [AZCore setCleanSharedLinksEnabled:sw.on];
-    BOOL sk = self.sk;
-    AZShowToast(sw.on ? (sk ? @"Čisté odkazy zapnuté" : @"Čisté odkazy zapnuty") : (sk ? @"Čisté odkazy vypnuté" : @"Čisté odkazy vypnuty"));
 }
 
 - (void)referralChanged:(UISwitch *)sw {
-    BOOL sk = self.sk;
     if (![AZCore setReferralShareDialogShown:sw.on inDefaults:AZAppDefaults()]) {
         sw.on = !sw.on;
-        AZShowToast(sk ? @"Nastavenie sa nepodarilo uložiť" : @"Nastavení se nepodařilo uložit");
-        return;
+        AZShowToast(self.sk ? @"Nastavenie sa nepodarilo uložiť" : @"Nastavení se nepodařilo uložit");
     }
-    AZShowToast(sw.on ? (sk ? @"Okno s kódom AlzaPlus+ sa bude zobrazovať (po reštarte aplikácie)" : @"Okno s kódem AlzaPlus+ se bude zobrazovat (po restartu aplikace)")
-                      : (sk ? @"Okno s kódom AlzaPlus+ sa nebude zobrazovať (po reštarte aplikácie)" : @"Okno s kódem AlzaPlus+ se nebude zobrazovat (po restartu aplikace)"));
 }
 
 - (void)alzeeChanged:(UISwitch *)sw {
     [AZCore setAlzeeHidden:sw.on];
     AZAlzeeSettingDidChange();
-    BOOL sk = self.sk;
-    AZShowToast(sw.on ? (sk ? @"Asistent Alzee skrytý (ak bublina nezmizne, reštartujte aplikáciu)" : @"Asistent Alzee skryt (pokud bublina nezmizí, restartujte aplikaci)")
-                      : (sk ? @"Asistent Alzee zobrazený" : @"Asistent Alzee zobrazen"));
 }
 
 - (void)splashChanged:(UISwitch *)sw {
     [AZCore setChristmasSplashSkipped:sw.on];
-    BOOL sk = self.sk;
-    AZShowToast(sw.on ? (sk ? @"Vianočná úvodná obrazovka sa preskočí" : @"Vánoční úvodní obrazovka se přeskočí")
-                      : (sk ? @"Vianočná úvodná obrazovka zapnutá" : @"Vánoční úvodní obrazovka zapnuta"));
 }
 
 - (void)animationTapped:(UIButton *)sender {
     [AZCore setAnimationDurationScale:kAnimationScales[sender.tag]];
     [self updateAnimationSegments];
-    AZShowToast([(self.sk ? @"Animácie: " : @"Animace: ") stringByAppendingString:[sender titleForState:UIControlStateNormal]]);
 }
 
 - (void)close {

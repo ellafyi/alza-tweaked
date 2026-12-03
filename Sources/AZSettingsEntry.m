@@ -29,7 +29,7 @@ static const void *kEntryItemKey = &kEntryItemKey;
                                                                  style:UIBarButtonItemStylePlain
                                                                 target:self
                                                                 action:@selector(open:)];
-        item.accessibilityLabel = AZCore.isSlovak ? @"ellafyi – Rozšírenie pre Alzu" : @"ellafyi – Rozšíření pro Alzu";
+        item.accessibilityLabel = @"FxAlza";
         objc_setAssociatedObject(vc, kEntryItemKey, item, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         __weak UIViewController *weakVC = vc;
         [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
