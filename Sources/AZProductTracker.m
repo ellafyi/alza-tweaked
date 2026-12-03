@@ -196,7 +196,7 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
     if (AZCore.isProductPanelEmbedded) {
         if (!_slot) {
             __weak typeof(self) weakSelf = self;
-            _slot = [[AZScrollSlot alloc] initWithView:self rootView:host.view heightForWidth:^CGFloat(CGFloat width) {
+            _slot = [[AZScrollSlot alloc] initWithView:self hostViewController:host heightForWidth:^CGFloat(CGFloat width) {
                 return [weakSelf fittingHeightForWidth:width];
             }];
             _slot.attachmentChanged = ^(BOOL embedded) {

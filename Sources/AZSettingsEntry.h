@@ -1,5 +1,5 @@
-// Gear button in the top bar of Alza's own Settings & Security screen (Menu → Nastavení a zabezpečení),
-// next to where Alza draws its round back button; opens the tweak's settings dialog.
+// Gear bar button in the navigation bar of Alza's own Settings & Security screen
+// (Menu → Nastavení a zabezpečení), next to Alza's round back button; opens the tweak's settings dialog.
 
 #import <UIKit/UIKit.h>
 

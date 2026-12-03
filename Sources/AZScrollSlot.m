@@ -47,21 +47,21 @@ static UIScrollView *AZMainScrollViewExcluding(UIView *root, UIView *exclude) {
 
 @implementation AZScrollSlot {
     __weak UIView *_view;
-    __weak UIView *_root;
+    __weak UIViewController *_host;
     CGFloat (^_heightForWidth)(CGFloat);
-    CGFloat _applied;     // top inset added for the view
-    CGFloat _expectedTop; // contentInset.top right after our change (NAN = not applied)
-    NSUInteger _resets;   // times the scroll view's owner overwrote our inset
+    CGFloat _applied;     // top safe area added for the view
+    CGFloat _expectedTop; // additionalSafeAreaInsets.top right after our change (NAN = not applied)
+    NSUInteger _resets;   // times the screen's owner overwrote our safe area
     NSTimer *_timer;
 }
 
-- (instancetype)initWithView:(UIView *)view rootView:(UIView *)rootView heightForWidth:(CGFloat (^)(CGFloat))heightForWidth {
+- (instancetype)initWithView:(UIView *)view hostViewController:(UIViewController *)host heightForWidth:(CGFloat (^)(CGFloat))heightForWidth {
     if ((self = [super init])) {
         _view = view;
-        _root = rootView;
+        _host = host;
         _heightForWidth = [heightForWidth copy];
         _expectedTop = NAN;
-        // SwiftUI rebuilds scroll views (loading → content) and may reset insets; re-check periodically.
+        // SwiftUI rebuilds scroll views (loading → content) and may reset the safe area; re-check periodically.
         __weak typeof(self) weakSelf = self;
         _timer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) { [weakSelf update]; }];
     }
@@ -73,11 +73,13 @@ static UIScrollView *AZMainScrollViewExcluding(UIView *root, UIView *exclude) {
 }
 
 - (BOOL)update {
-    UIView *view = _view, *root = _root;
-    if (!view || !root) {
+    UIView *view = _view;
+    UIViewController *host = _host;
+    if (!view || !host) {
         [self detach];
         return NO;
     }
+    UIView *root = host.view;
     if (!root.window) return _scrollView != nil; // screen covered or being popped: keep the current state
     UIScrollView *current = _scrollView;
     UIScrollView *main = AZMainScrollViewExcluding(root, view);
@@ -93,40 +95,46 @@ static UIScrollView *AZMainScrollViewExcluding(UIView *root, UIView *exclude) {
         [main addSubview:view];
         if (!current && self.attachmentChanged) self.attachmentChanged(YES);
     }
-    if ([self layoutInScrollView:main]) return YES;
+    if ([self layoutInScrollView:main host:host]) return YES;
 
-    // The scroll view ignores or keeps resetting the extra inset (SwiftUI owns it): the view would sit
-    // in the unreachable area under the top bar, so never use this scroll view again.
+    // The screen ignores or keeps resetting the extra safe area: the view would sit in the unreachable
+    // area under the top bar, so never use this scroll view again.
     AZRejectScrollView(main);
     [self detachFromScrollView];
     if (self.attachmentChanged) self.attachmentChanged(NO);
     return NO;
 }
 
-/// NO when the scroll view does not honour the inset.
-- (BOOL)layoutInScrollView:(UIScrollView *)sv {
+/// Reserves the space as extra top safe area of the screen: SwiftUI keeps the scroll view's contentInset
+/// at zero (it overwrites changes) and insets the page by the safe area instead, while the navigation bar
+/// buttons live outside the screen's view and stay put. NO when the scroll view does not follow.
+- (BOOL)layoutInScrollView:(UIScrollView *)sv host:(UIViewController *)host {
     UIView *view = _view;
     CGFloat width = sv.bounds.size.width - 2 * kSideMargin;
     if (width <= 0) return YES;
     CGFloat height = ceil(_heightForWidth(width));
     CGFloat applied = height > 0 ? height + kTopGap + kBottomGap : 0;
 
-    UIEdgeInsets inset = sv.contentInset;
-    BOOL ours = !isnan(_expectedTop) && fabs(inset.top - _expectedTop) < 0.5;
+    UIEdgeInsets extra = host.additionalSafeAreaInsets;
+    BOOL ours = !isnan(_expectedTop) && fabs(extra.top - _expectedTop) < 0.5;
     if (!ours && !isnan(_expectedTop) && ++_resets >= 3) {
-        AZLog(@"scroll slot: %@ reset the inset %lu times (now %.1f)", NSStringFromClass(sv.class), (unsigned long)_resets, inset.top);
+        AZLog(@"scroll slot: %@ reset the safe area %lu times (now %.1f)", NSStringFromClass(host.class), (unsigned long)_resets, extra.top);
         return NO;
     }
-    CGFloat base = ours ? inset.top - _applied : inset.top; // otherwise first attach or the owner reset it
+    CGFloat base = ours ? extra.top - _applied : extra.top; // otherwise first attach or the owner reset it
     if (!ours || fabs(applied - _applied) > 0.5) {
         CGFloat adjustedBefore = sv.adjustedContentInset.top;
-        CGFloat delta = base + applied - inset.top;
+        CGFloat delta = base + applied - extra.top;
         BOOL atTop = sv.contentOffset.y <= -adjustedBefore + 1.0;
-        inset.top = base + applied;
-        sv.contentInset = inset;
+        extra.top = base + applied;
+        host.additionalSafeAreaInsets = extra;
+        [host.view layoutIfNeeded]; // propagates the safe area to the scroll view's adjusted inset
         if (fabs(sv.adjustedContentInset.top - (adjustedBefore + delta)) > 0.5) {
-            AZLog(@"scroll slot: %@ ignores contentInset (adjusted %.1f -> %.1f, wanted +%.1f)",
+            AZLog(@"scroll slot: %@ does not follow the safe area (adjusted %.1f -> %.1f, wanted +%.1f)",
                   NSStringFromClass(sv.class), adjustedBefore, sv.adjustedContentInset.top, delta);
+            extra.top -= applied;
+            host.additionalSafeAreaInsets = extra;
+            _expectedTop = NAN;
             return NO;
         }
         if (atTop) sv.contentOffset = CGPointMake(sv.contentOffset.x, -sv.adjustedContentInset.top);
@@ -142,14 +150,14 @@ static UIScrollView *AZMainScrollViewExcluding(UIView *root, UIView *exclude) {
 }
 
 - (void)detachFromScrollView {
-    UIScrollView *sv = _scrollView;
-    if (sv && !isnan(_expectedTop) && fabs(sv.contentInset.top - _expectedTop) < 0.5) {
-        UIEdgeInsets inset = sv.contentInset;
-        inset.top -= _applied;
-        sv.contentInset = inset;
+    UIViewController *host = _host;
+    if (host && !isnan(_expectedTop) && fabs(host.additionalSafeAreaInsets.top - _expectedTop) < 0.5) {
+        UIEdgeInsets extra = host.additionalSafeAreaInsets;
+        extra.top -= _applied;
+        host.additionalSafeAreaInsets = extra;
     }
     UIView *view = _view;
-    if (view.superview == sv) [view removeFromSuperview];
+    if (view.superview == _scrollView) [view removeFromSuperview];
     _scrollView = nil;
     _applied = 0;
     _expectedTop = NAN;

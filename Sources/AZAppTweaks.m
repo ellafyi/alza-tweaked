@@ -25,7 +25,17 @@ static BOOL (*orig_RC_getBoolean)(id, SEL, NSString *);
 static BOOL hook_RC_getBoolean(id self, SEL _cmd, NSString *key) {
     BOOL value = orig_RC_getBoolean(self, _cmd, key);
     BOOL filtered = [AZCore filterRemoteConfigBool:value forKey:key];
-    if (filtered != value) AZLog(@"remote config %@: %d -> %d", key, value, filtered);
+    // Alza polls these flags often: log each override only when it changes
+    static NSMutableDictionary<NSString *, NSNumber *> *logged;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ logged = [NSMutableDictionary dictionary]; });
+    NSNumber *state = @((value ? 1 : 0) | (filtered ? 2 : 0));
+    BOOL changed;
+    @synchronized (logged) {
+        changed = key && ![logged[key] isEqual:state];
+        if (changed) logged[key] = state;
+    }
+    if (changed && filtered != value) AZLog(@"remote config %@: %d -> %d", key, value, filtered);
     return filtered;
 }
 

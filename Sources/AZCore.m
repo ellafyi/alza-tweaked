@@ -143,7 +143,7 @@ static NSMutableDictionary<NSString *, AZProductInfo *> *sProducts;
 
 + (CGFloat)dockOffset {
     id v = [self.defaults objectForKey:kPrefDockOffset];
-    return v ? (CGFloat)[v doubleValue] : 56.0; // below Alza's round top bar buttons
+    return v ? (CGFloat)[v doubleValue] : 8.0; // below the navigation bar (the screen's safe area)
 }
 
 + (void)setDockOffset:(CGFloat)offset { [self.defaults setDouble:offset forKey:kPrefDockOffset]; }

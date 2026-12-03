@@ -1,77 +1,48 @@
 #import "AZSettingsEntry.h"
 #import <objc/runtime.h>
 #import "AZCore.h"
-#import "AZDraw.h"
 #import "AZSettingsViewController.h"
 #import "AZUI.h"
 
-static const void *kEntryButtonKey = &kEntryButtonKey;
-static const CGFloat kButtonSize = 44.0;
-
-@interface AZSettingsEntryButton : UIButton
-@end
-
-@implementation AZSettingsEntryButton
-
-+ (instancetype)entryButton {
-    AZSettingsEntryButton *b = [self buttonWithType:UIButtonTypeSystem];
-    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
-    [b setImage:[UIImage systemImageNamed:@"gearshape" withConfiguration:cfg] forState:UIControlStateNormal];
-    b.tintColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
-        return AZColor(AZIsDark(t) ? 0xF3F4F6 : 0x111827);
-    }];
-    // Same look as Alza's round top bar buttons
-    b.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
-        return AZIsDark(t) ? AZColor(0x1E1E1E) : UIColor.whiteColor;
-    }];
-    b.layer.cornerRadius = kButtonSize / 2;
-    b.layer.borderWidth = 0.5;
-    b.layer.shadowColor = UIColor.blackColor.CGColor;
-    b.layer.shadowOpacity = 0.12;
-    b.layer.shadowRadius = 6;
-    b.layer.shadowOffset = CGSizeMake(0, 2);
-    [b updateBorder];
-    b.accessibilityLabel = AZCore.isSlovak ? @"ellafyi – Rozšírenie pre Alzu" : @"ellafyi – Rozšíření pro Alzu";
-    [b addTarget:b action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
-    return b;
-}
-
-- (void)updateBorder {
-    self.layer.borderColor = AZColor(AZIsDark(self.traitCollection) ? 0x333333 : 0xE5E5EA).CGColor;
-}
-
-- (void)traitCollectionDidChange:(UITraitCollection *)previous {
-    [super traitCollectionDidChange:previous];
-    [self updateBorder];
-}
-
-- (void)open {
-    [AZSettingsViewController presentIfNeeded];
-}
-
-@end
+static const void *kEntryItemKey = &kEntryItemKey;
 
 @implementation AZSettingsEntry
 
++ (void)open:(id)sender {
+    [AZSettingsViewController presentIfNeeded];
+}
+
+/// The screen is a SwiftUI NavigationStack page in a real UINavigationController: the gear becomes a native
+/// bar button next to Alza's own items. SwiftUI may rewrite the navigation item when its toolbar updates,
+/// so the item is re-added while the screen is visible.
++ (void)ensureItemOnViewController:(UIViewController *)vc {
+    UIBarButtonItem *item = objc_getAssociatedObject(vc, kEntryItemKey);
+    if (!item) return;
+    NSArray<UIBarButtonItem *> *items = vc.navigationItem.rightBarButtonItems ?: @[];
+    if (![items containsObject:item]) vc.navigationItem.rightBarButtonItems = [items arrayByAddingObject:item];
+}
+
 + (void)attachToViewController:(UIViewController *)vc {
     if (!vc.isViewLoaded || [vc conformsToProtocol:@protocol(AZOwnViewController)]) return;
-    UIView *root = vc.view;
-    AZSettingsEntryButton *button = objc_getAssociatedObject(vc, kEntryButtonKey);
-    if (!button) {
-        button = [AZSettingsEntryButton entryButton];
-        button.translatesAutoresizingMaskIntoConstraints = NO;
-        [root addSubview:button];
-        UILayoutGuide *safe = root.safeAreaLayoutGuide;
-        [NSLayoutConstraint activateConstraints:@[
-            [button.topAnchor constraintEqualToAnchor:safe.topAnchor],
-            [button.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
-            [button.widthAnchor constraintEqualToConstant:kButtonSize],
-            [button.heightAnchor constraintEqualToConstant:kButtonSize],
-        ]];
-        objc_setAssociatedObject(vc, kEntryButtonKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        AZLog(@"settings button added to %@", NSStringFromClass(vc.class));
+    if (!objc_getAssociatedObject(vc, kEntryItemKey)) {
+        UIBarButtonItem *item = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"]
+                                                                 style:UIBarButtonItemStylePlain
+                                                                target:self
+                                                                action:@selector(open:)];
+        item.accessibilityLabel = AZCore.isSlovak ? @"ellafyi – Rozšírenie pre Alzu" : @"ellafyi – Rozšíření pro Alzu";
+        objc_setAssociatedObject(vc, kEntryItemKey, item, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        __weak UIViewController *weakVC = vc;
+        [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
+            UIViewController *strongVC = weakVC;
+            if (!strongVC) {
+                [timer invalidate];
+                return;
+            }
+            if (strongVC.view.window) [self ensureItemOnViewController:strongVC];
+        }];
+        AZLog(@"settings bar button added to %@", NSStringFromClass(vc.class));
     }
-    [root bringSubviewToFront:button];
+    [self ensureItemOnViewController:vc];
 }
 
 + (void)attachToTopViewControllerAfterTransition {

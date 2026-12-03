@@ -1,6 +1,7 @@
-// Embeds a tweak view into an app screen's page content: the view sits above the content of the screen's
-// main vertical scroll view (the UIScrollView behind a SwiftUI ScrollView/List) inside an extra top content
-// inset, so it scrolls with the page and pushes the page down instead of floating over it.
+// Embeds a tweak view into an app screen's page content: the screen's view controller gets extra top safe
+// area (SwiftUI insets its ScrollView by the safe area and resets UIKit content insets), and the view sits in
+// that space inside the main vertical scroll view, so it scrolls with the page and pushes the page down
+// instead of floating over it. Navigation bar buttons are outside the screen's view and do not move.
 
 #import <UIKit/UIKit.h>
 
@@ -9,11 +10,12 @@ NS_ASSUME_NONNULL_BEGIN
 @interface AZScrollSlot : NSObject
 /// `heightForWidth` returns the embedded view's height for the available width.
 - (instancetype)initWithView:(UIView *)view
-                    rootView:(UIView *)rootView
+          hostViewController:(UIViewController *)host
               heightForWidth:(CGFloat (^)(CGFloat width))heightForWidth NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 /// Finds/follows the main scroll view (SwiftUI replaces it e.g. when a screen finishes loading) and keeps
-/// the inset and frame in sync; re-checked periodically while attached. Returns NO when no scroll view exists.
+/// the reserved space and frame in sync; re-checked periodically while attached. Returns NO when no scroll
+/// view exists or the screen does not honour the reserved space.
 - (BOOL)update;
 - (void)detach;
 @property (nonatomic, weak, readonly, nullable) UIScrollView *scrollView;
