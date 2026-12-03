@@ -7,6 +7,7 @@
 #import "AZNetwork.h"
 #import "AZURLProtocol.h"
 #import "AZProductSignals.h"
+#import "AZPriceRowScan.h"
 
 @interface AZURLProtocol (Testing)
 + (NSData *)processPriceInfo:(NSData *)data url:(NSURL *)url;
@@ -441,6 +442,42 @@ static void LiveSmoke(void) {
     CHECK(historyDone && tiersDone, @"live callbacks delivered");
 }
 
+// Compact chart placement: the price row is found from the rendered page strip below the product title.
+static void FillRect(uint8_t *px, NSInteger bpr, NSInteger x, NSInteger y, NSInteger w, NSInteger h, uint32_t rgb) {
+    for (NSInteger j = y; j < y + h; j++) {
+        for (NSInteger i = x; i < x + w; i++) {
+            uint8_t *p = px + j * bpr + i * 4;
+            p[0] = (rgb >> 16) & 0xFF; p[1] = (rgb >> 8) & 0xFF; p[2] = rgb & 0xFF; p[3] = 0xFF;
+        }
+    }
+}
+
+static void TestPriceRowScan(void) {
+    const NSInteger w = 300, h = 220, bpr = w * 4;
+    NSMutableData *buffer = [NSMutableData dataWithLength:(NSUInteger)(bpr * h)];
+    uint8_t *px = buffer.mutableBytes;
+    FillRect(px, bpr, 0, 0, w, h, 0xF2F2F7);       // page background
+    FillRect(px, bpr, 10, 8, 120, 12, 0xF5C518);   // rating stars (yellow, not price red)
+    FillRect(px, bpr, 10, 40, 70, 22, 0xCA0505);   // price "574 €"
+    FillRect(px, bpr, 10, 66, 90, 10, 0x111827);   // "without VAT" line
+    FillRect(px, bpr, 10, 150, 280, 30, 0xFFF7D6); // next full-width box ("Buy with code …")
+    FillRect(px, bpr, 40, 160, 60, 10, 0xCA0505);  // red price inside that box: must not extend the first run
+
+    AZPixelRect price, room;
+    CHECK(AZFindPriceRow(px, w, h, bpr, 140, 50, &price, &room), @"price row found");
+    CHECK(price.x == 10 && price.y == 40 && price.width == 70 && price.height == 22,
+          @"price rect %ld,%ld %ldx%ld", (long)price.x, (long)price.y, (long)price.width, (long)price.height);
+    CHECK(room.x == 135 && room.width == 153 && room.y == 36 && room.height == 114,
+          @"free room right of the price up to the next box: %ld,%ld %ldx%ld", (long)room.x, (long)room.y, (long)room.width, (long)room.height);
+
+    FillRect(px, bpr, 200, 80, 60, 20, 0x333333);  // something sits right of the price (e.g. HomeCredit still there)
+    CHECK(!AZFindPriceRow(px, w, h, bpr, 140, 50, &price, &room), @"no placement without free room");
+
+    FillRect(px, bpr, 0, 0, w, h, 0xF2F2F7);
+    FillRect(px, bpr, 240, 40, 40, 20, 0xCA0505);  // only a red badge on the right edge
+    CHECK(!AZFindPriceRow(px, w, h, bpr, 140, 50, &price, &room), @"red on the right is not the price");
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         gSignals = [NSMutableArray array];
@@ -459,6 +496,7 @@ int main(int argc, const char *argv[]) {
         TestTierMath();
         TestTrafficDetection();
         TestHomeCreditStripping();
+        TestPriceRowScan();
         if (argc > 1 && strcmp(argv[1], "--live") == 0) LiveSmoke();
 
         printf("%d checks, %d failures\n", gChecks, gFailures);

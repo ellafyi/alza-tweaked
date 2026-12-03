@@ -12,7 +12,7 @@ docker run --rm -v "$ROOT":/src:ro -w /src az-gnustep bash -c '
     mkdir -p /tmp/t && cp -r Tests/Fixtures /tmp/t/
     clang -fobjc-arc -fblocks -Wall -Wno-unused-function $(gnustep-config --objc-flags) -ISources \
         Sources/AZCore.m Sources/AZPriceHistoryData.m Sources/AZBenefitPriceData.m Sources/AZNetwork.m \
-        Sources/AZURLProtocol.m Tests/LogicTests.m \
+        Sources/AZURLProtocol.m Sources/AZPriceRowScan.m Tests/LogicTests.m \
         -o /tmp/t/LogicTests $(gnustep-config --base-libs) -ldispatch
     /tmp/t/LogicTests "$@"
 ' _ "$@"

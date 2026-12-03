@@ -33,7 +33,7 @@ PMD3="$(command -v pymobiledevice3.exe || command -v pymobiledevice3 || true)"
 
 if [ "$BUILD" = 1 ]; then
     echo "==> Building"
-    ./build.sh >/dev/null
+    SCHEMES=rootless ./build.sh >/dev/null # the sideloaded IPA only needs the arm64 (rootless) dylib
 fi
 DEB="$(ls -t packages/*_iphoneos-arm64.deb | head -1)"
 

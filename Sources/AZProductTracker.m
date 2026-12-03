@@ -4,6 +4,7 @@
 #import "AZUI.h"
 #import "AZPriceHistoryChartView.h"
 #import "AZBenefitPricesButtonView.h"
+#import "AZInlinePlacement.h"
 #import "AZScrollSlot.h"
 #import "AZSettingsViewController.h"
 
@@ -134,6 +135,9 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
     // Embedded: inside the page's scroll view, above the content. Floating: pinned over the page
     // (fallback while the screen has no scroll view, or when the user prefers it).
     AZScrollSlot *_slot;
+    // Compact mode: the chart sits where HomeCredit was, next to the price (top panel only as fallback).
+    AZInlinePlacement *_inline;
+    BOOL _inlineGaveUp;
     NSLayoutConstraint *_top;
     CGFloat _panStartOffset;
 }
@@ -182,6 +186,7 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_slot detach];
+    [_inline detach];
 }
 
 - (BOOL)isEmbedded {
@@ -251,6 +256,12 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
 - (void)rebuild {
     for (UIView *v in _stack.arrangedSubviews) [v removeFromSuperview];
 
+    BOOL compact = AZCore.isChartVisible && AZCore.isCompactMode;
+    if (!compact && _inline) {
+        [_inline detach];
+        _inline = nil;
+        _inlineGaveUp = NO;
+    }
     if (AZCore.isChartVisible) {
         if (!_chart) {
             _chart = [AZPriceHistoryChartView new];
@@ -260,24 +271,38 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
             __weak typeof(self) weakSelf = self;
             _chart.heightDidChange = ^{ [weakSelf animateLayout]; };
         }
-        [_chart removeFromSuperview];
         [_chart invalidateIntrinsicContentSize];
         [_chart setNeedsDisplay];
-        _compactWidth.active = AZCore.isCompactMode;
-        if (AZCore.isCompactMode) {
-            // Compact card sits at the trailing edge like it sits next to the price on Android
-            UIView *row = [UIView new];
-            [row addSubview:_chart];
-            [NSLayoutConstraint activateConstraints:@[
-                [_chart.trailingAnchor constraintEqualToAnchor:row.trailingAnchor],
-                [_chart.topAnchor constraintEqualToAnchor:row.topAnchor],
-                [_chart.bottomAnchor constraintEqualToAnchor:row.bottomAnchor],
-            ]];
-            [_stack addArrangedSubview:row];
+        if (compact && !_inlineGaveUp) {
+            _compactWidth.active = NO;
+            if (!_inline) {
+                [_chart removeFromSuperview];
+                _inline = [[AZInlinePlacement alloc] initWithView:_chart hostViewController:_host];
+                __weak typeof(self) weakSelf = self;
+                _inline.placementChanged = ^(BOOL placed) { [weakSelf inlinePlacementChanged:placed]; };
+            }
+            [_inline update];
         } else {
-            [_stack addArrangedSubview:_chart];
+            [_chart removeFromSuperview];
+            _chart.translatesAutoresizingMaskIntoConstraints = NO;
+            _compactWidth.active = compact;
+            if (compact) {
+                // Fallback: compact card at the trailing edge of the top panel
+                UIView *row = [UIView new];
+                [row addSubview:_chart];
+                [NSLayoutConstraint activateConstraints:@[
+                    [_chart.trailingAnchor constraintEqualToAnchor:row.trailingAnchor],
+                    [_chart.topAnchor constraintEqualToAnchor:row.topAnchor],
+                    [_chart.bottomAnchor constraintEqualToAnchor:row.bottomAnchor],
+                ]];
+                [_stack addArrangedSubview:row];
+            } else {
+                [_stack addArrangedSubview:_chart];
+            }
         }
         [_chart loadCommodityId:_commodityId];
+    } else {
+        [_chart removeFromSuperview];
     }
 
     if (AZCore.isBenefitPricesButtonVisible) {
@@ -292,6 +317,14 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
     self.hidden = _stack.arrangedSubviews.count == 0;
     if (self.isEmbedded) [_slot update];
     else [self clampOffsetAnimated:NO];
+}
+
+/// Price row not found (e.g. an unusual page layout): the compact chart goes to the top panel; the placement
+/// keeps looking and takes the chart back once the price row shows up.
+- (void)inlinePlacementChanged:(BOOL)placed {
+    if (placed == !_inlineGaveUp) return;
+    _inlineGaveUp = !placed;
+    [self rebuild];
 }
 
 - (void)applyShadow:(UIView *)v {
