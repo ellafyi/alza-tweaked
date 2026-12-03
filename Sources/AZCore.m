@@ -30,6 +30,8 @@ static NSString *const kRemoteMagicButtonHide = @"isMagicButtonHideEnabled";
 static NSString *const kReferralKey = @"productDetailReferralShare";
 static NSString *const kReferralDoNotAskAgain = @"doNotAskAgain";
 
+static NSMutableArray<NSString *> *sRecentLog;
+
 void AZLog(NSString *format, ...) {
     va_list args;
     va_start(args, format);
@@ -40,6 +42,17 @@ void AZLog(NSString *format, ...) {
 #else
     NSLog(@"[AlzaTweak] %@", msg);
 #endif
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ sRecentLog = [NSMutableArray array]; });
+    @synchronized (sRecentLog) {
+        [sRecentLog addObject:msg];
+        if (sRecentLog.count > 150) [sRecentLog removeObjectAtIndex:0];
+    }
+}
+
+NSArray<NSString *> *AZRecentLog(void) {
+    if (!sRecentLog) return @[];
+    @synchronized (sRecentLog) { return [sRecentLog copy]; }
 }
 
 long long AZRound(double value) {
@@ -130,13 +143,14 @@ static NSMutableDictionary<NSString *, AZProductInfo *> *sProducts;
 
 + (CGFloat)dockOffset {
     id v = [self.defaults objectForKey:kPrefDockOffset];
-    return v ? (CGFloat)[v doubleValue] : 8.0;
+    return v ? (CGFloat)[v doubleValue] : 56.0; // below Alza's round top bar buttons
 }
 
 + (void)setDockOffset:(CGFloat)offset { [self.defaults setDouble:offset forKey:kPrefDockOffset]; }
 
 + (BOOL)suppressPasteboardProcessing { return sSuppressPasteboard; }
 + (void)setSuppressPasteboardProcessing:(BOOL)value { sSuppressPasteboard = value; }
+
 + (BOOL)isProductPanelEmbedded { return [self boolForKey:kPrefPanelEmbedded fallback:YES]; }
 + (void)setProductPanelEmbedded:(BOOL)embedded { [self setBool:embedded forKey:kPrefPanelEmbedded]; }
 

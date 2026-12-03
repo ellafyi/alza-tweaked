@@ -6,9 +6,6 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Largest visible vertical scroll view covering most of `root`, or nil (e.g. while the screen is loading).
-UIScrollView *_Nullable AZMainScrollView(UIView *root);
-
 @interface AZScrollSlot : NSObject
 /// `heightForWidth` returns the embedded view's height for the available width.
 - (instancetype)initWithView:(UIView *)view

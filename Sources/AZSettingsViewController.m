@@ -1,5 +1,6 @@
 #import "AZSettingsViewController.h"
 #import "AZAppTweaks.h"
+#import "AZDiagnostics.h"
 #import "AZCore.h"
 #import "AZDraw.h"
 
@@ -126,9 +127,21 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
 
     // iOS: how to get back here
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
-    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Nastavenia nájdete v Menu → Nastavenie a zabezpečenie, otvoríte ich aj zatrasením telefónu alebo dlhým podržaním panelu Hlídača v detaile produktu."
-                                                         : @"Nastavení najdete v Menu → Nastavení a zabezpečení, otevřete je i zatřesením telefonu nebo dlouhým podržením panelu Hlídače v detailu produktu.")
+    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Nastavenia nájdete aj v Menu → Nastavenie a zabezpečenie (ikona ⚙︎ vpravo hore), otvoríte ich aj zatrasením telefónu alebo dlhým podržaním panelu Hlídača v detaile produktu."
+                                                         : @"Nastavení najdete i v Menu → Nastavení a zabezpečení (ikona ⚙︎ vpravo nahoře), otevřete je i zatřesením telefonu nebo dlouhým podržením panelu Hlídače v detailu produktu.")
                                                 size:11 bold:NO color:_textMuted]];
+    UIButton *diag = AZButton((sk ? @"Kopírovať diagnostiku" : @"Kopírovat diagnostiku"), AZFont(12, YES), AZColor(kGreen), nil, 0,
+                              NSDirectionalEdgeInsetsMake(8, 0, 0, 0), nil);
+    diag.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    [diag addTarget:self action:@selector(copyDiagnostics) forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:diag];
+}
+
+/// Report about the Alza screen under this dialog, for placement problems (pasted back to the developer).
+- (void)copyDiagnostics {
+    UIViewController *screen = AZLeafViewController(self.presentingViewController, NO);
+    AZCopyToPasteboard(AZDiagnosticsReport(screen));
+    AZShowToast(self.sk ? @"Diagnostika skopírovaná do schránky" : @"Diagnostika zkopírována do schránky");
 }
 
 - (UIView *)switchRowWithTitle:(NSString *)title description:(NSString *)description on:(BOOL)on action:(SEL)action {

@@ -32,6 +32,8 @@ void AZCopyToPasteboard(NSString *text);
 UIWindow *_Nullable AZKeyWindow(void);
 /// Visible leaf view controller (follows presentations, navigation/tab stacks and full-screen children).
 UIViewController *_Nullable AZTopViewController(void);
+/// Visible leaf below `start` (navigation/tab stacks, full-screen children; presentations optionally).
+UIViewController *_Nullable AZLeafViewController(UIViewController *_Nullable start, BOOL followPresentations);
 
 /// Configuration-based button (iOS 15+): title, padding, optional fill, corner radius and stroke.
 UIButton *AZButton(NSString *title, UIFont *font, UIColor *foreground, UIColor *_Nullable background,

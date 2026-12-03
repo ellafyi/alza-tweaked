@@ -60,9 +60,13 @@ static BOOL AZViewIsShown(UIView *v) {
 }
 
 UIViewController *AZTopViewController(void) {
-    UIViewController *vc = AZKeyWindow().rootViewController;
+    return AZLeafViewController(AZKeyWindow().rootViewController, YES);
+}
+
+UIViewController *AZLeafViewController(UIViewController *start, BOOL followPresentations) {
+    UIViewController *vc = start;
     for (int guard = 0; vc && guard < 64; guard++) {
-        UIViewController *presented = vc.presentedViewController;
+        UIViewController *presented = followPresentations ? vc.presentedViewController : nil;
         if (presented && !presented.isBeingDismissed) {
             vc = presented;
             continue;

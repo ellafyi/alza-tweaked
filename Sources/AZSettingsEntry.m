@@ -2,74 +2,47 @@
 #import <objc/runtime.h>
 #import "AZCore.h"
 #import "AZDraw.h"
-#import "AZScrollSlot.h"
 #import "AZSettingsViewController.h"
 #import "AZUI.h"
 
-static const void *kEntrySlotKey = &kEntrySlotKey;
-static const uint32_t kGreen = 0x00A651;
+static const void *kEntryButtonKey = &kEntryButtonKey;
+static const CGFloat kButtonSize = 44.0;
 
-static UIColor *AZDynamic(uint32_t light, uint32_t dark) {
-    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) { return AZColor(AZIsDark(t) ? dark : light); }];
-}
-
-/// Card styled like a settings row: gear badge, title, short summary, chevron.
-@interface AZSettingsEntryView : UIView
+@interface AZSettingsEntryButton : UIButton
 @end
 
-@implementation AZSettingsEntryView
+@implementation AZSettingsEntryButton
 
-- (instancetype)init {
-    if ((self = [super initWithFrame:CGRectZero])) {
-        BOOL sk = AZCore.isSlovak;
-        self.backgroundColor = AZDynamic(0xFFFFFF, 0x1E1E1E);
-        self.layer.cornerRadius = 12;
-        self.layer.borderWidth = 1;
-        self.layer.borderColor = AZColor(0xE5E5EA).CGColor;
++ (instancetype)entryButton {
+    AZSettingsEntryButton *b = [self buttonWithType:UIButtonTypeSystem];
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
+    [b setImage:[UIImage systemImageNamed:@"gearshape" withConfiguration:cfg] forState:UIControlStateNormal];
+    b.tintColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
+        return AZColor(AZIsDark(t) ? 0xF3F4F6 : 0x111827);
+    }];
+    // Same look as Alza's round top bar buttons
+    b.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
+        return AZIsDark(t) ? AZColor(0x1E1E1E) : UIColor.whiteColor;
+    }];
+    b.layer.cornerRadius = kButtonSize / 2;
+    b.layer.borderWidth = 0.5;
+    b.layer.shadowColor = UIColor.blackColor.CGColor;
+    b.layer.shadowOpacity = 0.12;
+    b.layer.shadowRadius = 6;
+    b.layer.shadowOffset = CGSizeMake(0, 2);
+    [b updateBorder];
+    b.accessibilityLabel = AZCore.isSlovak ? @"ellafyi – Rozšírenie pre Alzu" : @"ellafyi – Rozšíření pro Alzu";
+    [b addTarget:b action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
 
-        AZLabel *icon = [AZLabel labelWithText:@"⚙︎" size:17 bold:YES color:UIColor.whiteColor];
-        icon.textAlignment = NSTextAlignmentCenter;
-        icon.backgroundColor = AZColor(kGreen);
-        icon.layer.cornerRadius = 8;
-        icon.clipsToBounds = YES;
-        AZFixedSize(icon, 32, 32);
-
-        UIStackView *text = [UIStackView new];
-        text.axis = UILayoutConstraintAxisVertical;
-        text.spacing = 2;
-        [text addArrangedSubview:[AZLabel labelWithText:(sk ? @"ellafyi – Rozšírenie pre Alzu" : @"ellafyi – Rozšíření pro Alzu")
-                                                   size:15 bold:YES color:AZDynamic(0x111827, 0xF3F4F6)]];
-        [text addArrangedSubview:[AZLabel labelWithText:(sk ? @"Graf cien, cenníky Alzy, odkazy, Alzee, animácie"
-                                                             : @"Graf cen, ceníky Alzy, odkazy, Alzee, animace")
-                                                   size:12 bold:NO color:AZDynamic(0x6B7280, 0x8E8E93)]];
-
-        AZLabel *chevron = [AZLabel labelWithText:@"›" size:22 bold:NO color:AZDynamic(0x9CA3AF, 0x6B7280)];
-        [chevron setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-
-        UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, text, chevron]];
-        row.axis = UILayoutConstraintAxisHorizontal;
-        row.alignment = UIStackViewAlignmentCenter;
-        row.spacing = 12;
-        row.translatesAutoresizingMaskIntoConstraints = NO;
-        [self addSubview:row];
-        [NSLayoutConstraint activateConstraints:@[
-            [row.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:12],
-            [row.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-12],
-            [row.topAnchor constraintEqualToAnchor:self.topAnchor constant:10],
-            [row.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-10],
-        ]];
-
-        [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(open)]];
-        self.isAccessibilityElement = YES;
-        self.accessibilityTraits = UIAccessibilityTraitButton;
-        self.accessibilityLabel = sk ? @"ellafyi – Rozšírenie pre Alzu" : @"ellafyi – Rozšíření pro Alzu";
-    }
-    return self;
+- (void)updateBorder {
+    self.layer.borderColor = AZColor(AZIsDark(self.traitCollection) ? 0x333333 : 0xE5E5EA).CGColor;
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
-    self.layer.borderColor = AZColor(AZIsDark(self.traitCollection) ? 0x333333 : 0xE5E5EA).CGColor;
+    [self updateBorder];
 }
 
 - (void)open {
@@ -82,21 +55,23 @@ static UIColor *AZDynamic(uint32_t light, uint32_t dark) {
 
 + (void)attachToViewController:(UIViewController *)vc {
     if (!vc.isViewLoaded || [vc conformsToProtocol:@protocol(AZOwnViewController)]) return;
-    AZScrollSlot *slot = objc_getAssociatedObject(vc, kEntrySlotKey);
-    if (!slot) {
-        AZSettingsEntryView *entry = [AZSettingsEntryView new];
-        __weak AZSettingsEntryView *weakEntry = entry;
-        slot = [[AZScrollSlot alloc] initWithView:entry rootView:vc.view heightForWidth:^CGFloat(CGFloat width) {
-            return [weakEntry systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
-                            withHorizontalFittingPriority:UILayoutPriorityRequired
-                                  verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height;
-        }];
-        // The slot only references the view weakly; the view controller keeps both alive.
-        objc_setAssociatedObject(vc, kEntrySlotKey, slot, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        objc_setAssociatedObject(slot, kEntrySlotKey, entry, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        AZLog(@"settings entry added to %@", NSStringFromClass(vc.class));
+    UIView *root = vc.view;
+    AZSettingsEntryButton *button = objc_getAssociatedObject(vc, kEntryButtonKey);
+    if (!button) {
+        button = [AZSettingsEntryButton entryButton];
+        button.translatesAutoresizingMaskIntoConstraints = NO;
+        [root addSubview:button];
+        UILayoutGuide *safe = root.safeAreaLayoutGuide;
+        [NSLayoutConstraint activateConstraints:@[
+            [button.topAnchor constraintEqualToAnchor:safe.topAnchor],
+            [button.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
+            [button.widthAnchor constraintEqualToConstant:kButtonSize],
+            [button.heightAnchor constraintEqualToConstant:kButtonSize],
+        ]];
+        objc_setAssociatedObject(vc, kEntryButtonKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        AZLog(@"settings button added to %@", NSStringFromClass(vc.class));
     }
-    [slot update]; // keeps retrying on its timer until the screen's scroll view exists
+    [root bringSubviewToFront:button];
 }
 
 + (void)attachToTopViewControllerAfterTransition {

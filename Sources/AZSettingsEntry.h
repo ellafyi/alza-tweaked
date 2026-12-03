@@ -1,5 +1,5 @@
-// "ellafyi – Rozšíření pro Alzu" row embedded at the top of Alza's own Settings & Security screen
-// (Menu → Nastavení a zabezpečení), opening the tweak's settings dialog.
+// Gear button in the top bar of Alza's own Settings & Security screen (Menu → Nastavení a zabezpečení),
+// next to where Alza draws its round back button; opens the tweak's settings dialog.
 
 #import <UIKit/UIKit.h>
 

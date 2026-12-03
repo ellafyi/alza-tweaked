@@ -114,5 +114,7 @@ typedef NS_ENUM(NSInteger, AZChartMode) {
 // MARK: Helpers
 long long AZRound(double value); // java.lang.Math.round
 void AZLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
+/// Last log lines (for the diagnostics report users can copy from the settings dialog).
+NSArray<NSString *> *AZRecentLog(void);
 
 NS_ASSUME_NONNULL_END
