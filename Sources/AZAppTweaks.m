@@ -3,14 +3,14 @@
 // `Shared…` classes) but renders with SwiftUI:
 //
 //   Android hook                                   → iOS hook
-//   remote "isChristmasModeEnabled" (splash setup)  → -[AppCommon.FirebaseRemoteConfigSdkTools getBooleanKey:]
-//   remote "isMagicButtonHideEnabled" (Alzee)       → same, forced on while hiding
+//   remote "isMagicButtonHideEnabled" (Alzee)       → -[AppCommon.FirebaseRemoteConfigSdkTools getBooleanKey:],
+//                                                     forced on while hiding
 //   SharedPreferences "button_visibility_key"       → -[NSUserDefaults objectForKey:/boolForKey:] (Kotlin
 //                                                     multiplatform-settings NSUserDefaultsSettings)
 //   Compose MotionDurationScale                     → UIWindow layer speed (UIKit/Core Animation transitions)
 //   ProductDetailReferralShareParams.getShareUrl    → -[SharedProductDetailReferralShareViewState shareUrl /
 //   + "Odesláno z aplikace Alza:" preview label        previewReferralMessage] (read by the SwiftUI dialog)
-//   referral settings store "productDetailReferralShare" → NSUserDefaults (see AZCore)
+//   referral settings store "productDetailReferralShare" → NSUserDefaults suite of that name (see AZCore)
 //   (Settings screen Compose injection)             → -[SharedMviViewModel sendIntent…] sees the Settings &
 //                                                     Security screen's intents → AZSettingsEntry row
 
@@ -39,10 +39,9 @@ static BOOL hook_RC_getBoolean(id self, SEL _cmd, NSString *key) {
     return filtered;
 }
 
-// MARK: - NSUserDefaults (Alzee visibility preference, app suites)
+// MARK: - NSUserDefaults (Alzee visibility preference)
 
 static NSHashTable<NSUserDefaults *> *gAlzeeDefaults; // weak: instances Alza reads the Alzee preference from
-static NSMutableOrderedSet<NSString *> *gAppSuiteNames;
 
 static inline BOOL AZIsAlzeeKey(NSString *key) {
     return key.length == 21 && [key isEqualToString:AZAlzeeVisibilityDefaultsKey];
@@ -70,25 +69,6 @@ static BOOL hook_UD_boolForKey(NSUserDefaults *self, SEL _cmd, NSString *key) {
     return orig_UD_boolForKey(self, _cmd, key);
 }
 
-static id (*orig_UD_initWithSuiteName)(id, SEL, NSString *);
-static id hook_UD_initWithSuiteName(id self, SEL _cmd, NSString *suiteName) {
-    id result = orig_UD_initWithSuiteName(self, _cmd, suiteName);
-    if (result && suiteName.length && ![suiteName isEqualToString:AZTweakDefaultsSuiteName]) {
-        @synchronized (gAppSuiteNames) { [gAppSuiteNames addObject:suiteName]; }
-    }
-    return result;
-}
-
-NSArray<NSUserDefaults *> *AZAppDefaults(void) {
-    NSMutableArray<NSUserDefaults *> *result = [NSMutableArray arrayWithObject:NSUserDefaults.standardUserDefaults];
-    NSArray<NSString *> *suites;
-    @synchronized (gAppSuiteNames) { suites = gAppSuiteNames.array; }
-    for (NSString *suite in suites) {
-        NSUserDefaults *d = [[NSUserDefaults alloc] initWithSuiteName:suite];
-        if (d) [result addObject:d];
-    }
-    return result;
-}
 
 void AZAlzeeSettingDidChange(void) {
     NSArray<NSUserDefaults *> *targets;
@@ -203,14 +183,12 @@ void AZInstallDeferredAppTweakHooks(void) {
 
 void AZInstallAppTweakHooks(void) {
     gAlzeeDefaults = [NSHashTable weakObjectsHashTable];
-    gAppSuiteNames = [NSMutableOrderedSet orderedSet];
 
     AZHook(objc_getClass("_TtC9AppCommon28FirebaseRemoteConfigSdkTools"), NSSelectorFromString(@"getBooleanKey:"),
            (IMP)hook_RC_getBoolean, (IMP *)&orig_RC_getBoolean);
 
     AZHook(NSUserDefaults.class, @selector(objectForKey:), (IMP)hook_UD_objectForKey, (IMP *)&orig_UD_objectForKey);
     AZHook(NSUserDefaults.class, @selector(boolForKey:), (IMP)hook_UD_boolForKey, (IMP *)&orig_UD_boolForKey);
-    AZHook(NSUserDefaults.class, @selector(initWithSuiteName:), (IMP)hook_UD_initWithSuiteName, (IMP *)&orig_UD_initWithSuiteName);
 
     NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
     [nc addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue

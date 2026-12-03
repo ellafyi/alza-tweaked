@@ -4,7 +4,7 @@
 
 static const CGFloat kScanHeight = 280;     // title bottom → price row is ~40 pt; HomeCredit was ~110 pt tall
 static const CGFloat kMaxChartWidth = 200;
-static const CGFloat kMaxChartHeight = 94;
+static const CGFloat kMaxChartHeight = 130; // down to the Price Guarantee checkmark
 static const CGFloat kMinChartHeight = 56;
 static const NSInteger kQuickAttempts = 12; // 6 s at 0.5 s, then every 3 s (rendering is not free)
 

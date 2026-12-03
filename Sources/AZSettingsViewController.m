@@ -82,16 +82,13 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
                                                     on:AZCore.isCleanSharedLinksEnabled
                                                 action:@selector(cleanChanged:)]];
 
-    // 5. AlzaPlus+ referral dialog: only when Alza has stored a choice ("Příště se neptat" or the code toggle)
-    NSNumber *referralShown = [AZCore referralShareDialogShownInDefaults:AZAppDefaults()];
-    if (referralShown) {
-        [stack addArrangedSubview:[self dividerWithVerticalMargin:8]];
-        [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Ponúkať zdieľanie kódu AlzaPlus+" : @"Nabízet sdílení kódu AlzaPlus+")
-                                               description:(sk ? @"Pri zdieľaní produktu zobrazí okno s ponukou pridať kód AlzaPlus+. Vypnutie zodpovedá voľbe „Nabudúce sa nepýtať“. Zmena sa prejaví po reštarte aplikácie."
-                                                               : @"Při sdílení produktu zobrazí okno s nabídkou přidat kód AlzaPlus+. Vypnutí odpovídá volbě „Příště se neptat“. Změna se projeví po restartu aplikace.")
-                                                        on:referralShown.boolValue
-                                                    action:@selector(referralChanged:)]];
-    }
+    // 5. AlzaPlus+ referral dialog (Alza's own "Příště se neptat" choice)
+    [stack addArrangedSubview:[self dividerWithVerticalMargin:8]];
+    [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Ponúkať zdieľanie kódu AlzaPlus+" : @"Nabízet sdílení kódu AlzaPlus+")
+                                           description:(sk ? @"Pri zdieľaní produktu zobrazí okno s ponukou pridať kód AlzaPlus+. Vypnutie zodpovedá voľbe „Nabudúce sa nepýtať“. Zmena sa prejaví po reštarte aplikácie."
+                                                           : @"Při sdílení produktu zobrazí okno s nabídkou přidat kód AlzaPlus+. Vypnutí odpovídá volbě „Příště se neptat“. Změna se projeví po restartu aplikace.")
+                                                    on:AZCore.isReferralShareDialogShown
+                                                action:@selector(referralChanged:)]];
 
     // 6. Alzee assistant bubble
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
@@ -101,15 +98,8 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
                                                     on:AZCore.isAlzeeHidden
                                                 action:@selector(alzeeChanged:)]];
 
-    // 7. Seasonal splash (only while Alza's Christmas mode was on at the last start) and animation speed
+    // 7. Animation speed
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
-    if (AZCore.isChristmasModeActive) {
-        [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Preskočiť vianočnú úvodnú obrazovku" : @"Přeskočit vánoční úvodní obrazovku")
-                                               description:nil
-                                                        on:AZCore.isChristmasSplashSkipped
-                                                    action:@selector(splashChanged:)]];
-        [stack addArrangedSubview:[self dividerWithVerticalMargin:8]];
-    }
     [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Rýchlosť animácií" : @"Rychlost animací") size:14 bold:YES color:_textNormal]];
     NSArray *animTitles = sk ? @[@"Normálna", @"2× rýchlo", @"4× rýchlo", @"Vypnuté"] : @[@"Normální", @"2× rychle", @"4× rychle", @"Vypnuto"];
     NSArray<UIButton *> *animButtons;
@@ -255,19 +245,12 @@ static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
 }
 
 - (void)referralChanged:(UISwitch *)sw {
-    if (![AZCore setReferralShareDialogShown:sw.on inDefaults:AZAppDefaults()]) {
-        sw.on = !sw.on;
-        AZShowToast(self.sk ? @"Nastavenie sa nepodarilo uložiť" : @"Nastavení se nepodařilo uložit");
-    }
+    [AZCore setReferralShareDialogShown:sw.on];
 }
 
 - (void)alzeeChanged:(UISwitch *)sw {
     [AZCore setAlzeeHidden:sw.on];
     AZAlzeeSettingDidChange();
-}
-
-- (void)splashChanged:(UISwitch *)sw {
-    [AZCore setChristmasSplashSkipped:sw.on];
 }
 
 - (void)animationTapped:(UIButton *)sender {

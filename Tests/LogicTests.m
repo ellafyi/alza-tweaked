@@ -190,15 +190,6 @@ static void TestRealPriceChange(void) {
 }
 
 static void TestRemoteConfigFilter(void) {
-    [AZCore setChristmasSplashSkipped:NO];
-    CHECK([AZCore filterRemoteConfigBool:YES forKey:@"isChristmasModeEnabled"], @"splash kept by default");
-    CHECK(AZCore.isChristmasModeActive, @"seasonal mode remembered");
-    [AZCore setChristmasSplashSkipped:YES];
-    CHECK(![AZCore filterRemoteConfigBool:YES forKey:@"isChristmasModeEnabled"], @"splash skipped");
-    CHECK(![AZCore filterRemoteConfigBool:NO forKey:@"isChristmasModeEnabled"], @"no splash outside the season");
-    CHECK(!AZCore.isChristmasModeActive, @"setting hidden outside the season");
-    [AZCore setChristmasSplashSkipped:NO];
-
     [AZCore setAlzeeHidden:NO];
     CHECK(![AZCore filterRemoteConfigBool:NO forKey:@"isMagicButtonHideEnabled"], @"Alza's flag kept");
     [AZCore setAlzeeHidden:YES];
@@ -208,29 +199,24 @@ static void TestRemoteConfigFilter(void) {
 }
 
 static void TestReferralSettings(void) {
+    // Alza's suite layout (on device the suite "productDetailReferralShare"; standard defaults off-device)
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
-    NSArray *candidates = @[d];
-    [d removeObjectForKey:@"productDetailReferralShare"];
-    [d removeObjectForKey:@"productDetailReferralShare.doNotAskAgain"];
-    CHECK([AZCore referralShareDialogShownInDefaults:candidates] == nil, @"no stored choice: switch hidden");
-    CHECK(![AZCore setReferralShareDialogShown:YES inDefaults:candidates], @"nothing to write without a stored choice");
+    [d removeObjectForKey:@"doNotAskAgain"];
+    [d removeObjectForKey:@"includeReferralCode"];
+    CHECK(AZCore.isReferralShareDialogShown, @"dialog offered before Alza stored a choice");
 
-    // multiplatform-settings serialization layout
-    [d setBool:YES forKey:@"productDetailReferralShare.doNotAskAgain"];
-    CHECK([[AZCore referralShareDialogShownInDefaults:candidates] isEqual:@NO], @"'Příště se neptat' hides the dialog");
-    CHECK([AZCore setReferralShareDialogShown:YES inDefaults:candidates], @"flat write");
-    CHECK(![d boolForKey:@"productDetailReferralShare.doNotAskAgain"], @"flat value turned back on");
-    [d removeObjectForKey:@"productDetailReferralShare.doNotAskAgain"];
+    [AZCore setReferralShareDialogShown:NO];
+    CHECK([d boolForKey:@"doNotAskAgain"] && [[d objectForKey:@"includeReferralCode"] isEqual:@YES],
+          @"new choice stored complete (code included)");
+    CHECK(!AZCore.isReferralShareDialogShown, @"'Příště se neptat' hides the dialog");
 
-    // JSON string layout keeps the other field
-    [d setObject:@"{\"includeReferralCode\":true,\"doNotAskAgain\":true}" forKey:@"productDetailReferralShare"];
-    CHECK([[AZCore referralShareDialogShownInDefaults:candidates] isEqual:@NO], @"JSON choice read");
-    CHECK([AZCore setReferralShareDialogShown:YES inDefaults:candidates], @"JSON write");
-    NSString *stored = [d objectForKey:@"productDetailReferralShare"];
-    NSDictionary *json = [stored isKindOfClass:NSString.class]
-        ? [NSJSONSerialization JSONObjectWithData:[stored dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL] : nil;
-    CHECK([json[@"doNotAskAgain"] isEqual:@NO] && [json[@"includeReferralCode"] isEqual:@YES], @"JSON rewritten as string: %@", stored);
-    [d removeObjectForKey:@"productDetailReferralShare"];
+    [d setBool:NO forKey:@"includeReferralCode"];
+    [AZCore setReferralShareDialogShown:YES];
+    CHECK(![d boolForKey:@"doNotAskAgain"] && [[d objectForKey:@"includeReferralCode"] isEqual:@NO],
+          @"turned back on, Alza's code toggle kept");
+    CHECK(AZCore.isReferralShareDialogShown, @"dialog offered again");
+    [d removeObjectForKey:@"doNotAskAgain"];
+    [d removeObjectForKey:@"includeReferralCode"];
 }
 
 static void TestReferralPreview(void) {
@@ -469,6 +455,15 @@ static void TestPriceRowScan(void) {
           @"price rect %ld,%ld %ldx%ld", (long)price.x, (long)price.y, (long)price.width, (long)price.height);
     CHECK(room.x == 135 && room.width == 153 && room.y == 36 && room.height == 114,
           @"free room right of the price up to the next box: %ld,%ld %ldx%ld", (long)room.x, (long)room.y, (long)room.width, (long)room.height);
+
+    // Price Guarantee checkmark below: the chart reaches its bottom even if an overlay covers the right side there
+    FillRect(px, bpr, 10, 110, 16, 16, 0x72952B);  // green checkmark (rows 110..125), colour from the device
+    FillRect(px, bpr, 150, 95, 120, 20, 0xFFFFFF); // transient bubble over the right side
+    CHECK(AZFindPriceRow(px, w, h, bpr, 140, 50, &price, &room) && room.y == 36 && room.height == 90,
+          @"free room down to the checkmark: %ld,%ld %ldx%ld", (long)room.x, (long)room.y, (long)room.width, (long)room.height);
+    FillRect(px, bpr, 150, 95, 120, 20, 0xF2F2F7);
+    CHECK(AZFindPriceRow(px, w, h, bpr, 140, 50, &price, &room) && room.height == 90,
+          @"bottom aligned with the checkmark although the free area continues: %ldx%ld", (long)room.width, (long)room.height);
 
     FillRect(px, bpr, 200, 80, 60, 20, 0x333333);  // something sits right of the price (e.g. HomeCredit still there)
     CHECK(!AZFindPriceRow(px, w, h, bpr, 140, 50, &price, &room), @"no placement without free room");

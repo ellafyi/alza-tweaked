@@ -14,6 +14,12 @@ static inline BOOL AZSameColor(const uint8_t *p, const uint8_t *q) {
     return abs(p[0] - q[0]) < 10 && abs(p[1] - q[1]) < 10 && abs(p[2] - q[2]) < 10;
 }
 
+/// Alza's "Price Guarantee" checkmark/text olive green (#72952B; not the yellow rating stars).
+static inline BOOL AZIsGuaranteeGreen(const uint8_t *p) {
+    int r = p[0], g = p[1], b = p[2], a = p[3];
+    return a > 128 && g > 100 && g > r + 20 && g > b + 60;
+}
+
 BOOL AZFindPriceRow(const uint8_t *rgba, NSInteger width, NSInteger height, NSInteger bytesPerRow,
                     NSInteger minFreeWidth, NSInteger minFreeHeight, AZPixelRect *price, AZPixelRect *room) {
     if (!rgba || width <= 0 || height <= 0) return NO;
@@ -56,6 +62,24 @@ BOOL AZFindPriceRow(const uint8_t *rgba, NSInteger width, NSInteger height, NSIn
         freeBottom = y + 1;
     }
     if (freeBottom - freeTop < minFreeHeight) return NO;
+
+    // 3. Bottom edge: the green Price Guarantee checkmark below the price (left column). The area right of it
+    //    is empty, but transient overlays (the "Order by midnight…" bubble) may cover it while scanning.
+    NSInteger greenTop = -1, greenBottom = -1;
+    gap = 0;
+    for (NSInteger y = bottom + 1; y < MIN(height, freeTop + kMaxScanDown); y++) {
+        const uint8_t *row = rgba + y * bytesPerRow;
+        NSInteger count = 0;
+        for (NSInteger x = 0; x < width * 3 / 10; x++) count += AZIsGuaranteeGreen(row + x * 4) ? 1 : 0;
+        if (count >= 3) {
+            if (greenTop < 0) greenTop = y;
+            greenBottom = y + 1;
+            gap = 0;
+        } else if (greenTop >= 0 && ++gap > kMaxGapRows) {
+            break;
+        }
+    }
+    if (greenTop >= 0 && greenBottom - greenTop >= 8) freeBottom = greenBottom; // align with the checkmark's bottom
 
     if (price) *price = (AZPixelRect){minX, top, maxX - minX + 1, bottom - top + 1};
     if (room) *room = (AZPixelRect){x0, freeTop, x1 - x0, freeBottom - freeTop};

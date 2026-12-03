@@ -14,9 +14,8 @@ Objective-C runtime, so injectors do not need to bundle a hooking library.
 | Price history (Hlídač shopů) | 365-day chart on the product page with the real discount or price increase. Large, compact (replaces the HomeCredit offer) or off. |
 | Alza price tiers | Gold, Silver, ISIC, Bronze, B2B and Basic prices with promo toggles; copy the offer or the link. |
 | Link sharing | Shared and copied product links use fxalza.cz and drop „Odesláno z aplikace Alza“. |
-| AlzaPlus+ share dialog | Preview shows the fxalza link; the dialog can be turned back on after „Příště se neptat“. |
+| AlzaPlus+ share dialog | Preview shows the fxalza link; the dialog can be switched off or back on („Příště se neptat“). |
 | Hide Alzee | Hides the floating AI assistant bubble. |
-| Christmas splash | Skips the seasonal splash screen while Alza shows it. |
 | Animation speed | Normal, 2×, 4× or off. |
 | Settings | ⚙︎ in Menu → Nastavení a zabezpečení, shaking the phone, or long-pressing the product panel. |
 

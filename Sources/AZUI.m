@@ -196,7 +196,9 @@ void AZCopyToPasteboard(NSString *text) {
     // collapsed the dialog to a sliver. Updated with the screen size in -viewWillLayoutSubviews.
     _cardWidth = [_card.widthAnchor constraintEqualToConstant:[self cardWidthForViewWidth:self.view.bounds.size.width]];
     NSLayoutConstraint *fitHeight = [_card.heightAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.heightAnchor];
-    fitHeight.priority = UILayoutPriorityDefaultHigh;
+    // Below the labels' vertical compression resistance (750): content taller than the screen scrolls
+    // instead of being squeezed to fit the capped card.
+    fitHeight.priority = UILayoutPriorityDefaultHigh - 10;
     [NSLayoutConstraint activateConstraints:@[
         [_card.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
         [_card.centerYAnchor constraintEqualToAnchor:safe.centerYAnchor],

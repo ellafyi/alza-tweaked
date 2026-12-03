@@ -19,16 +19,14 @@ static NSString *const kPrefPromoTradeIn = @"benefit_promo_trade_in";
 static NSString *const kPrefDockOffset = @"dock_offset";
 static NSString *const kPrefPanelEmbedded = @"panel_embedded";
 static NSString *const kPrefHideAlzee = @"hide_alzee_button";
-static NSString *const kPrefSkipChristmasSplash = @"skip_christmas_splash";
-static NSString *const kPrefChristmasModeActive = @"christmas_mode_active";
 static NSString *const kPrefAnimationScale = @"animation_speed_scale";
 
 // Alza's Firebase Remote Config flags (same keys as the Android app's shared Kotlin core)
-static NSString *const kRemoteChristmasMode = @"isChristmasModeEnabled";
 static NSString *const kRemoteMagicButtonHide = @"isMagicButtonHideEnabled";
-// Alza's own referral dialog settings (Kotlin ProductDetailReferralSettingsPersistence)
-static NSString *const kReferralKey = @"productDetailReferralShare";
+// Alza's own referral dialog settings (Kotlin ProductDetailReferralSettingsPersistence, multiplatform-settings)
+static NSString *const kReferralSuite = @"productDetailReferralShare";
 static NSString *const kReferralDoNotAskAgain = @"doNotAskAgain";
+static NSString *const kReferralIncludeCode = @"includeReferralCode";
 
 static NSMutableArray<NSString *> *sRecentLog;
 
@@ -158,9 +156,6 @@ static NSMutableDictionary<NSString *, AZProductInfo *> *sProducts;
 
 + (BOOL)isAlzeeHidden { return [self boolForKey:kPrefHideAlzee fallback:NO]; }
 + (void)setAlzeeHidden:(BOOL)hidden { [self setBool:hidden forKey:kPrefHideAlzee]; }
-+ (BOOL)isChristmasSplashSkipped { return [self boolForKey:kPrefSkipChristmasSplash fallback:NO]; }
-+ (void)setChristmasSplashSkipped:(BOOL)skipped { [self setBool:skipped forKey:kPrefSkipChristmasSplash]; }
-+ (BOOL)isChristmasModeActive { return [self boolForKey:kPrefChristmasModeActive fallback:NO]; }
 
 + (double)animationDurationScale {
     id v = [self.defaults objectForKey:kPrefAnimationScale];
@@ -174,59 +169,31 @@ static NSMutableDictionary<NSString *, AZProductInfo *> *sProducts;
 }
 
 + (BOOL)filterRemoteConfigBool:(BOOL)value forKey:(NSString *)key {
-    if ([key isEqualToString:kRemoteChristmasMode]) {
-        // Remember Alza's own value so the setting is offered only while the seasonal splash is active.
-        if ([self boolForKey:kPrefChristmasModeActive fallback:NO] != value) {
-            [self.defaults setBool:value forKey:kPrefChristmasModeActive];
-        }
-        return value && !self.isChristmasSplashSkipped;
-    }
-    if ([key isEqualToString:kRemoteMagicButtonHide]) {
-        // Bubble visible = !flag || visibilityPref: hiding needs the flag on so the (overridden) pref counts.
-        return value || self.isAlzeeHidden;
-    }
+    // Alzee: bubble visible = !flag || visibilityPref; hiding needs the flag on so the (overridden) pref counts.
+    if ([key isEqualToString:kRemoteMagicButtonHide]) return value || self.isAlzeeHidden;
     return value;
 }
 
-/// Stored referral choice: multiplatform-settings serialization ("productDetailReferralShare.doNotAskAgain")
-/// or a JSON string/data under "productDetailReferralShare".
-+ (nullable NSNumber *)referralDoNotAskAgainIn:(NSUserDefaults *)d jsonObject:(NSMutableDictionary **)jsonOut {
-    id flat = [d objectForKey:[NSString stringWithFormat:@"%@.%@", kReferralKey, kReferralDoNotAskAgain]];
-    if ([flat isKindOfClass:NSNumber.class]) return flat;
-    id stored = [d objectForKey:kReferralKey];
-    NSData *data = [stored isKindOfClass:NSString.class] ? [stored dataUsingEncoding:NSUTF8StringEncoding]
-                 : ([stored isKindOfClass:NSData.class] ? stored : nil);
-    id json = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:NULL] : nil;
-    if (![json isKindOfClass:NSDictionary.class] || ![json[kReferralDoNotAskAgain] isKindOfClass:NSNumber.class]) return nil;
-    if (jsonOut) *jsonOut = json;
-    return json[kReferralDoNotAskAgain];
++ (NSUserDefaults *)referralDefaults {
+    static NSUserDefaults *d;
+    static dispatch_once_t once;
+#ifdef GNUSTEP // off-device tests
+    dispatch_once(&once, ^{ d = NSUserDefaults.standardUserDefaults; });
+#else
+    dispatch_once(&once, ^{ d = [[NSUserDefaults alloc] initWithSuiteName:kReferralSuite]; });
+#endif
+    return d;
 }
 
-+ (NSNumber *)referralShareDialogShownInDefaults:(NSArray<NSUserDefaults *> *)candidates {
-    for (NSUserDefaults *d in candidates) {
-        NSNumber *dontAsk = [self referralDoNotAskAgainIn:d jsonObject:NULL];
-        if (dontAsk) return @(!dontAsk.boolValue);
-    }
-    return nil;
++ (BOOL)isReferralShareDialogShown {
+    return ![self.referralDefaults boolForKey:kReferralDoNotAskAgain];
 }
 
-+ (BOOL)setReferralShareDialogShown:(BOOL)shown inDefaults:(NSArray<NSUserDefaults *> *)candidates {
-    for (NSUserDefaults *d in candidates) {
-        NSMutableDictionary *json = nil;
-        if (![self referralDoNotAskAgainIn:d jsonObject:&json]) continue;
-        if (!json) {
-            [d setBool:!shown forKey:[NSString stringWithFormat:@"%@.%@", kReferralKey, kReferralDoNotAskAgain]];
-            return YES;
-        }
-        json[kReferralDoNotAskAgain] = @(!shown);
-        NSData *data = [NSJSONSerialization dataWithJSONObject:json options:0 error:NULL];
-        if (!data) return NO;
-        id stored = [d objectForKey:kReferralKey];
-        [d setObject:([stored isKindOfClass:NSString.class] ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : data)
-              forKey:kReferralKey];
-        return YES;
-    }
-    return NO;
++ (void)setReferralShareDialogShown:(BOOL)shown {
+    NSUserDefaults *d = self.referralDefaults;
+    [d setBool:!shown forKey:kReferralDoNotAskAgain];
+    // A choice Alza never stored: give it the complete settings object (code included, as Alza defaults to).
+    if (![d objectForKey:kReferralIncludeCode]) [d setBool:YES forKey:kReferralIncludeCode];
 }
 
 // MARK: Market detection

@@ -6,7 +6,7 @@
 //   ProductDetailParams / GodFragment    → AZURLProtocol (product requests) + -[UIViewController viewDidAppear:]
 //   ProductPrices.getAlternativePrice()  → AZURLProtocol (detailPriceInfo response, compact mode)
 //   Settings screen Compose injection    → shake gesture / panel long-press / ⚙︎ in the dialog
-//   Alzee / splash / animations / referral dialog → AZAppTweaks.m
+//   Alzee / animations / referral dialog → AZAppTweaks.m
 
 #import <UIKit/UIKit.h>
 #import "AZRuntime.h"

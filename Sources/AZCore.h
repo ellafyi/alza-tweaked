@@ -60,22 +60,16 @@ typedef NS_ENUM(NSInteger, AZChartMode) {
 /// Hides the floating Alzee assistant bubble. Off by default.
 + (BOOL)isAlzeeHidden;
 + (void)setAlzeeHidden:(BOOL)hidden;
-/// Skips Alza's seasonal (Christmas) splash screen. Off by default.
-+ (BOOL)isChristmasSplashSkipped;
-+ (void)setChristmasSplashSkipped:(BOOL)skipped;
-/// Alza's own seasonal splash flag as seen at the last app start; the setting is offered only then.
-+ (BOOL)isChristmasModeActive;
 /// Animation duration multiplier: 1 = Alza default, 0.5 = 2× faster, 0.25 = 4× faster, 0 = off.
 + (double)animationDurationScale;
 + (void)setAnimationDurationScale:(double)scale;
-/// Filters a boolean Alza reads from Firebase Remote Config (isChristmasModeEnabled, isMagicButtonHideEnabled).
+/// Filters a boolean Alza reads from Firebase Remote Config (isMagicButtonHideEnabled).
 + (BOOL)filterRemoteConfigBool:(BOOL)value forKey:(NSString *)key;
-/// Alza's own "Příště se neptat" choice of the AlzaPlus+ referral share dialog, read from the given
-/// NSUserDefaults (Kotlin ProductDetailReferralSettingsPersistence, key "productDetailReferralShare").
-/// nil when no stored choice exists in any of them.
-+ (nullable NSNumber *)referralShareDialogShownInDefaults:(NSArray<NSUserDefaults *> *)candidates;
-/// Writes the choice back in the format found; NO when no stored choice exists.
-+ (BOOL)setReferralShareDialogShown:(BOOL)shown inDefaults:(NSArray<NSUserDefaults *> *)candidates;
+/// Alza's own "Příště se neptat" choice of the AlzaPlus+ referral share dialog, kept by the Kotlin core
+/// (ProductDetailReferralSettingsPersistence) in the NSUserDefaults suite "productDetailReferralShare" (keys
+/// includeReferralCode, doNotAskAgain). YES when the dialog is offered, also before Alza stored anything.
++ (BOOL)isReferralShareDialogShown;
++ (void)setReferralShareDialogShown:(BOOL)shown;
 
 // MARK: Market / country detection
 + (BOOL)isSlovak;
