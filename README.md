@@ -33,8 +33,7 @@ substrate, so leave "inject substrate/ElleKit" off unless your injector requires
 
 ## Build
 
-Everything runs on Linux (WSL 2 included). Requires [Theos](https://theos.dev/docs/installation) with an iOS
-SDK ≥ 15:
+Runs on Linux. Requires [Theos](https://theos.dev/docs/installation) with an iOS SDK ≥ 15:
 
 ```sh
 ./build.sh            # rootless + rootful .deb into ./packages
@@ -55,5 +54,4 @@ uv tool install git+https://github.com/asdfzxcvbn/pyzule-rw   # cyan
 # zsign: build from https://github.com/zhlynn/zsign and put it on PATH
 ```
 
-Under WSL the iPhone has to be attached to the Linux VM first (USB/IP, e.g. `usbipd attach --wsl`); the phone
-asks to trust the computer once.
+Connect the phone with a USB cable; it asks to trust the computer once.
