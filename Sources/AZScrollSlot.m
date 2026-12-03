@@ -45,6 +45,25 @@ static UIScrollView *AZMainScrollViewExcluding(UIView *root, UIView *exclude) {
     return best;
 }
 
+/// Breaks the CADisplayLink → target retain cycle.
+@interface AZWeakProxy : NSProxy
+@property (nonatomic, weak, readonly) id target;
++ (instancetype)proxyWithTarget:(id)target;
+@end
+
+@implementation AZWeakProxy
++ (instancetype)proxyWithTarget:(id)target {
+    AZWeakProxy *p = [self alloc];
+    p->_target = target;
+    return p;
+}
+- (id)forwardingTargetForSelector:(SEL)sel { return _target; }
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel {
+    return [_target methodSignatureForSelector:sel] ?: [NSObject instanceMethodSignatureForSelector:@selector(init)];
+}
+- (void)forwardInvocation:(NSInvocation *)invocation {} // target gone
+@end
+
 @implementation AZScrollSlot {
     __weak UIView *_view;
     __weak UIViewController *_host;
@@ -53,6 +72,10 @@ static UIScrollView *AZMainScrollViewExcluding(UIView *root, UIView *exclude) {
     CGFloat _expectedTop; // additionalSafeAreaInsets.top right after our change (NAN = not applied)
     NSUInteger _resets;   // times the screen's owner overwrote our safe area
     NSTimer *_timer;
+    CADisplayLink *_hold; // keeps the scroll position right after a resize
+    CGFloat _holdTarget;
+    CFTimeInterval _holdUntil;
+    NSUInteger _holdCorrections;
 }
 
 - (instancetype)initWithView:(UIView *)view hostViewController:(UIViewController *)host heightForWidth:(CGFloat (^)(CGFloat))heightForWidth {
@@ -70,6 +93,7 @@ static UIScrollView *AZMainScrollViewExcluding(UIView *root, UIView *exclude) {
 
 - (void)dealloc {
     [_timer invalidate];
+    [_hold invalidate];
 }
 
 - (BOOL)update {
@@ -124,8 +148,9 @@ static UIScrollView *AZMainScrollViewExcluding(UIView *root, UIView *exclude) {
     CGFloat base = ours ? extra.top - _applied : extra.top; // otherwise first attach or the owner reset it
     if (!ours || fabs(applied - _applied) > 0.5) {
         CGFloat adjustedBefore = sv.adjustedContentInset.top;
+        CGFloat offsetBefore = sv.contentOffset.y;
         CGFloat delta = base + applied - extra.top;
-        BOOL atTop = sv.contentOffset.y <= -adjustedBefore + 1.0;
+        BOOL atTop = offsetBefore <= -adjustedBefore + 1.0;
         extra.top = base + applied;
         host.additionalSafeAreaInsets = extra;
         [host.view layoutIfNeeded]; // propagates the safe area to the scroll view's adjusted inset
@@ -137,7 +162,11 @@ static UIScrollView *AZMainScrollViewExcluding(UIView *root, UIView *exclude) {
             _expectedTop = NAN;
             return NO;
         }
-        if (atTop) sv.contentOffset = CGPointMake(sv.contentOffset.x, -sv.adjustedContentInset.top);
+        // The view grows/shrinks upwards (it sits at negative content y): keep its top where it is on screen,
+        // or the page at its top. SwiftUI re-anchors its scroll position after safe area changes (it jumped to
+        // the specs section when the chart expanded), so the target is held for a moment.
+        CGFloat target = atTop ? -sv.adjustedContentInset.top : (ours ? offsetBefore - delta : offsetBefore);
+        [self holdScrollView:sv atOffsetY:target];
     }
     _applied = applied;
     _expectedTop = base + applied;
@@ -149,7 +178,35 @@ static UIScrollView *AZMainScrollViewExcluding(UIView *root, UIView *exclude) {
     return YES;
 }
 
+/// Re-applies `y` every frame for a short time unless the user scrolls meanwhile.
+- (void)holdScrollView:(UIScrollView *)sv atOffsetY:(CGFloat)y {
+    sv.contentOffset = CGPointMake(sv.contentOffset.x, y);
+    [_hold invalidate];
+    _holdTarget = y;
+    _holdUntil = CACurrentMediaTime() + 0.6;
+    _holdCorrections = 0;
+    _hold = [CADisplayLink displayLinkWithTarget:[AZWeakProxy proxyWithTarget:self] selector:@selector(holdTick:)];
+    [_hold addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+- (void)holdTick:(CADisplayLink *)link {
+    UIScrollView *sv = _scrollView;
+    BOOL userScrolling = sv.isTracking || sv.isDragging || sv.isDecelerating;
+    if (!sv || userScrolling || CACurrentMediaTime() > _holdUntil) {
+        if (_holdCorrections) AZLog(@"scroll slot: kept scroll position against %lu re-anchors", (unsigned long)_holdCorrections);
+        [_hold invalidate];
+        _hold = nil;
+        return;
+    }
+    if (fabs(sv.contentOffset.y - _holdTarget) > 0.5) {
+        _holdCorrections++;
+        sv.contentOffset = CGPointMake(sv.contentOffset.x, _holdTarget);
+    }
+}
+
 - (void)detachFromScrollView {
+    [_hold invalidate];
+    _hold = nil;
     UIViewController *host = _host;
     if (host && !isnan(_expectedTop) && fabs(host.additionalSafeAreaInsets.top - _expectedTop) < 0.5) {
         UIEdgeInsets extra = host.additionalSafeAreaInsets;

@@ -313,10 +313,9 @@ void AZNoteProductRequest(NSString *commodityId, BOOL strong) {
 
 - (void)animateLayout {
     if (self.isEmbedded) {
-        [UIView animateWithDuration:0.2 animations:^{
-            [self->_slot update];
-            [self layoutIfNeeded];
-        }];
+        // No animation: the safe area change relayouts the whole SwiftUI page and the slot pins the scroll position.
+        [_slot update];
+        [self layoutIfNeeded];
         return;
     }
     [UIView animateWithDuration:0.2 animations:^{
