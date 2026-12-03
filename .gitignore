@@ -1,0 +1,6 @@
+.theos/
+packages/
+.DS_Store
+*.ipa
+*.ipa.part
+__pycache__/
