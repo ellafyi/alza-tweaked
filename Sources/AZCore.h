@@ -8,6 +8,10 @@ NS_ASSUME_NONNULL_BEGIN
 extern NSString *const AZSettingsDidChangeNotification;
 // userInfo[@"commodityId"] = NSString
 extern NSString *const AZProductInfoDidChangeNotification;
+/// NSUserDefaults key of Alza's own Alzee bubble visibility preference (Kotlin ChatButtonLocalRepository).
+extern NSString *const AZAlzeeVisibilityDefaultsKey;
+/// NSUserDefaults suite of the tweak's own settings.
+extern NSString *const AZTweakDefaultsSuiteName;
 
 typedef NS_ENUM(NSInteger, AZChartMode) {
     AZChartModeOff = 0,     // Graf úplně vypnutý
@@ -49,6 +53,27 @@ typedef NS_ENUM(NSInteger, AZChartMode) {
 + (CGFloat)dockOffset;
 + (void)setDockOffset:(CGFloat)offset;
 
+// MARK: App tweaks (upstream "Hide Alzee", "Startup & Animation Tweaks", AlzaPlus+ referral dialog)
+/// Hides the floating Alzee assistant bubble. Off by default.
++ (BOOL)isAlzeeHidden;
++ (void)setAlzeeHidden:(BOOL)hidden;
+/// Skips Alza's seasonal (Christmas) splash screen. Off by default.
++ (BOOL)isChristmasSplashSkipped;
++ (void)setChristmasSplashSkipped:(BOOL)skipped;
+/// Alza's own seasonal splash flag as seen at the last app start; the setting is offered only then.
++ (BOOL)isChristmasModeActive;
+/// Animation duration multiplier: 1 = Alza default, 0.5 = 2× faster, 0.25 = 4× faster, 0 = off.
++ (double)animationDurationScale;
++ (void)setAnimationDurationScale:(double)scale;
+/// Filters a boolean Alza reads from Firebase Remote Config (isChristmasModeEnabled, isMagicButtonHideEnabled).
++ (BOOL)filterRemoteConfigBool:(BOOL)value forKey:(NSString *)key;
+/// Alza's own "Příště se neptat" choice of the AlzaPlus+ referral share dialog, read from the given
+/// NSUserDefaults (Kotlin ProductDetailReferralSettingsPersistence, key "productDetailReferralShare").
+/// nil when no stored choice exists in any of them.
++ (nullable NSNumber *)referralShareDialogShownInDefaults:(NSArray<NSUserDefaults *> *)candidates;
+/// Writes the choice back in the format found; NO when no stored choice exists.
++ (BOOL)setReferralShareDialogShown:(BOOL)shown inDefaults:(NSArray<NSUserDefaults *> *)candidates;
+
 // MARK: Market / country detection
 + (BOOL)isSlovak;
 + (NSString *)detectedDomain;   // "alza.cz" / "alza.sk"
@@ -74,6 +99,10 @@ typedef NS_ENUM(NSInteger, AZChartMode) {
 // MARK: Links
 + (NSString *)rewriteUrlToFxAlzaIfEnabled:(NSString *)text;
 + (NSString *)processSharedText:(NSString *)text;
+/// AlzaPlus+ referral dialog preview: fxalza link and, with clean links on, without the
+/// "Odesláno z aplikace Alza:" label, matching what the share sheet hook actually sends. Keeps the
+/// referral message itself.
++ (NSString *)processReferralPreviewText:(NSString *)text;
 /// Set while the tweak itself writes to the pasteboard so the pasteboard hook leaves it alone.
 @property (class, nonatomic) BOOL suppressPasteboardProcessing;
 

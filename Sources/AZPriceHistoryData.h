@@ -46,6 +46,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// Real discount according to Hlídač shopů methodology. `now` is injectable for tests.
 - (AZDiscountCalculation *)calculateHlidacShopuDiscount;
 - (AZDiscountCalculation *)calculateHlidacShopuDiscountAt:(NSTimeInterval)now;
+/// Signed real price change in percent as Hlídač shopů reports it: positive = real discount,
+/// negative = price increase ("podle nás zdraženo"), 0 = none. Prefers the API value, falls back to
+/// the own calculation.
+- (double)realPriceChangePercent;
 @end
 
 NS_ASSUME_NONNULL_END

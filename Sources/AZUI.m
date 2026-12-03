@@ -144,6 +144,7 @@ void AZCopyToPasteboard(NSString *text) {
 
 @implementation AZDialogViewController {
     UIView *_card;
+    NSLayoutConstraint *_cardWidth;
 }
 
 - (instancetype)init {
@@ -186,16 +187,16 @@ void AZCopyToPasteboard(NSString *text) {
     [scroll addSubview:_contentStack];
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
-    NSLayoutConstraint *preferredWidth = [_card.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-24];
-    preferredWidth.priority = UILayoutPriorityDefaultHigh;
+    // Fixed (required) card width: wrapped labels and fixed-width table columns must never be able
+    // to shrink the card. A merely preferred width lost against content priorities on device and
+    // collapsed the dialog to a sliver. Updated with the screen size in -viewWillLayoutSubviews.
+    _cardWidth = [_card.widthAnchor constraintEqualToConstant:[self cardWidthForViewWidth:self.view.bounds.size.width]];
     NSLayoutConstraint *fitHeight = [_card.heightAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.heightAnchor];
     fitHeight.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
         [_card.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
         [_card.centerYAnchor constraintEqualToAnchor:safe.centerYAnchor],
-        [_card.widthAnchor constraintLessThanOrEqualToConstant:460],
-        [_card.widthAnchor constraintLessThanOrEqualToAnchor:self.view.widthAnchor constant:-24],
-        preferredWidth,
+        _cardWidth,
         [_card.heightAnchor constraintLessThanOrEqualToAnchor:safe.heightAnchor constant:-24],
         fitHeight,
 
@@ -212,6 +213,17 @@ void AZCopyToPasteboard(NSString *text) {
     ]];
 
     [self buildContent];
+}
+
+- (CGFloat)cardWidthForViewWidth:(CGFloat)viewWidth {
+    if (viewWidth <= 0) viewWidth = UIScreen.mainScreen.bounds.size.width;
+    return floor(MIN(viewWidth - 32.0, 440.0));
+}
+
+- (void)viewWillLayoutSubviews {
+    [super viewWillLayoutSubviews];
+    CGFloat width = [self cardWidthForViewWidth:self.view.bounds.size.width];
+    if (fabs(_cardWidth.constant - width) > 0.5) _cardWidth.constant = width;
 }
 
 - (void)buildContent {}

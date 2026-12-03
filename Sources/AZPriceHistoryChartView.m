@@ -9,6 +9,7 @@ static const CGFloat kCompactHeight = 94.0;
 static const uint32_t kGreen = 0x00A651;
 static const uint32_t kOrange = 0xF59E0B;
 static const uint32_t kNeutral = 0x9CA3AF;
+static const uint32_t kRed = 0xEF4444;
 
 @implementation AZPriceHistoryChartView {
     CGRect _cardRect;
@@ -162,9 +163,8 @@ static const uint32_t kNeutral = 0x9CA3AF;
     return claimed >= 1 || (_commodityId && [AZCore productInfoForId:_commodityId].hasDiscountBox);
 }
 
-- (long long)roundedRealDiscount {
-    AZDiscountCalculation *calc = [_data calculateHlidacShopuDiscount];
-    return calc.realDiscountPercent ? AZRound(calc.realDiscountPercent.doubleValue) : 0;
+- (long long)roundedRealChange {
+    return AZRound([_data realPriceChangePercent]);
 }
 
 - (void)drawRect:(CGRect)rect {
@@ -223,25 +223,25 @@ static const uint32_t kNeutral = 0x9CA3AF;
     UIColor *labelColor = AZColor(dark ? 0x8E8E93 : 0x6B7280);
 
     if (_data.hasData) {
-        CGFloat rightX = CGRectGetMaxX(c) - padH;
-        long long real = [self roundedRealDiscount];
+        long long real = [self roundedRealChange];
+        NSString *text;
+        uint32_t fg, bgARGB;
         if (real >= 1) {
-            [self drawBadge:[NSString stringWithFormat:@"%@-%lld %%", sk ? @"Reálna " : @"Reálná ", real]
-                     rightX:rightX centerY:headerCenterY minLeft:logoRight + 4.0
-                  textColor:AZColor(kGreen) bgColor:AZColorARGB(dark ? 0x1A00A651 : 0xFFE6F6EE)];
+            text = [NSString stringWithFormat:@"%@-%lld %%", sk ? @"Reálna " : @"Reálná ", real];
+            fg = kGreen; bgARGB = dark ? 0x1A00A651 : 0xFFE6F6EE;
+        } else if (real <= -1) {
+            text = [NSString stringWithFormat:@"%@+%lld %%", sk ? @"Zdražené " : @"Zdraženo ", -real];
+            fg = kRed; bgARGB = dark ? 0x26EF4444 : 0xFFFEE2E2;
         } else if ([self alzaHasDiscount]) {
-            // Orange badge for fake discount (never "-0 %")
-            [self drawBadge:(sk ? @"Reálna: 0 %" : @"Reálná: 0 %")
-                     rightX:rightX centerY:headerCenterY minLeft:logoRight + 4.0
-                  textColor:AZColor(kOrange) bgColor:AZColorARGB(dark ? 0x26F59E0B : 0xFFFEF3C7)];
+            // Alza claims a discount, but in reality there is none (never "-0 %")
+            text = sk ? @"Reálna 0 %" : @"Reálná 0 %";
+            fg = kOrange; bgARGB = dark ? 0x26F59E0B : 0xFFFEF3C7;
         } else {
-            double minPrice = _data.minPrice ? _data.minPrice.doubleValue
-                            : (_data.currentPricePoints.count ? _data.currentPricePoints[0].price : 0.0);
-            NSString *minText = [@"Min: " stringByAppendingString:[self formatPrice:minPrice]];
-            UIFont *font = AZFont(9.5, NO);
-            CGFloat left = rightX - AZTextWidth(minText, font);
-            if (left > logoRight + 4.0) AZDrawText(minText, left, AZCenteredBaseline(headerCenterY, font), font, labelColor);
+            text = sk ? @"Bez zľavy" : @"Bez slevy";
+            fg = kNeutral; bgARGB = dark ? 0x269CA3AF : 0xFFF3F4F6;
         }
+        [self drawBadge:text rightX:CGRectGetMaxX(c) - padH centerY:headerCenterY minLeft:logoRight + 4.0
+              textColor:AZColor(fg) bgColor:AZColorARGB(bgARGB)];
     }
 
     // 2. Separator + plot area (no X-axis dates)
@@ -281,13 +281,16 @@ static const uint32_t kNeutral = 0x9CA3AF;
     CGFloat curX = logoLeft + [AZHlidacLogo scaledWidthForHeight:logoH] + 8.0;
 
     if (_state != AZChartStateUnsupportedCountry && _data) {
-        long long real = [self roundedRealDiscount];
+        long long real = [self roundedRealChange];
         NSString *prefix = sk ? @"Skutočná zľava: " : @"Skutečná sleva: ";
         NSString *text;
         UIColor *color;
         if (real >= 1) {
             color = AZColor(kGreen);
             text = [NSString stringWithFormat:@"%@-%lld %%", prefix, real];
+        } else if (real <= -1) {
+            color = AZColor(kRed);
+            text = [NSString stringWithFormat:@"%@+%lld %%", sk ? @"Podľa nás zdražené: " : @"Podle nás zdraženo: ", -real];
         } else {
             color = AZColor([self alzaHasDiscount] ? kOrange : kNeutral);
             text = [prefix stringByAppendingString:@"0 %"];
@@ -312,8 +315,9 @@ static const uint32_t kNeutral = 0x9CA3AF;
 
     CGFloat discountRowY = headerTop + 16.0;
     if (_state == AZChartStateLoaded && _data) {
-        long long real = [self roundedRealDiscount];
-        NSString *prefix = sk ? @"Skutočná zľava: " : @"Skutečná sleva: ";
+        long long real = [self roundedRealChange];
+        NSString *prefix = real <= -1 ? (sk ? @"Podľa nás zdražené: " : @"Podle nás zdraženo: ")
+                                      : (sk ? @"Skutočná zľava: " : @"Skutečná sleva: ");
         UIFont *labelFont = AZFont(12.0, NO);
         AZDrawText(prefix, headerLeft, discountRowY, labelFont, textNormal);
         CGFloat labelW = AZTextWidth(prefix, labelFont);
@@ -322,6 +326,9 @@ static const uint32_t kNeutral = 0x9CA3AF;
         if (real >= 1) {
             color = AZColor(kGreen);
             val = [NSString stringWithFormat:@"-%lld %%", real];
+        } else if (real <= -1) {
+            color = AZColor(kRed);
+            val = [NSString stringWithFormat:@"+%lld %%", -real];
         } else {
             color = AZColor([self alzaHasDiscount] ? kOrange : kNeutral);
             val = @"0 %";
@@ -372,43 +379,51 @@ static const uint32_t kNeutral = 0x9CA3AF;
         if (op.price > maxPrice) maxPrice = op.price;
         if (op.price < minPrice) minPrice = op.price;
     }
-    if (maxPrice <= minPrice) maxPrice = minPrice + 1.0;
+    // Nearly flat history (e.g. 1 539 → 1 540): one centred grid line labelled with the current price
+    // instead of axis ticks like "1 539,50 €", and the curve drawn in the middle of the plot.
+    double flatSpan = MAX(1.0, maxPrice * 0.01);
+    BOOL flat = maxPrice - minPrice < flatSpan;
+    if (flat) {
+        double center = (maxPrice + minPrice) / 2.0;
+        minPrice = center - flatSpan;
+        maxPrice = center + flatSpan;
+    }
 
     UIColor *gridColor = AZColor(dark ? 0x2A2A2A : 0xEBEBF0);
     UIColor *labelColor = AZColor(dark ? 0x8E8E93 : 0x6B7280);
     CGFloat labelSize = compact ? 9.0 : 9.5;
     UIFont *labelFont = AZFont(labelSize, NO);
 
-    NSString *topLabel = [self formatPrice:maxPrice];
+    BOOL singleLine = count < 2 || flat;
+    NSString *topLabel = [self formatPrice:singleLine ? points[count - 1].price : maxPrice];
     NSString *btmLabel = [self formatPrice:minPrice];
-    CGFloat maxLabelW = MAX(AZTextWidth(topLabel, labelFont), AZTextWidth(btmLabel, labelFont));
+    CGFloat maxLabelW = singleLine ? AZTextWidth(topLabel, labelFont) : MAX(AZTextWidth(topLabel, labelFont), AZTextWidth(btmLabel, labelFont));
     CGFloat chartRight = right - (maxLabelW + (compact ? 6.0 : 8.0));
     if (chartRight <= left + 40.0) chartRight = right;
 
     CGContextSetLineWidth(ctx, 1.0);
     CGContextSetStrokeColorWithColor(ctx, gridColor.CGColor);
 
-    if (count < 2) {
+    if (singleLine) {
         CGFloat midY = (top + bottom) / 2.0;
         CGContextMoveToPoint(ctx, left, midY);
         CGContextAddLineToPoint(ctx, chartRight, midY);
         CGContextStrokePath(ctx);
-        NSString *p = [self formatPrice:points[0].price];
-        AZDrawText(p, right - AZTextWidth(p, labelFont), midY + labelSize * 0.35, labelFont, labelColor);
-        return;
-    }
-
-    // Horizontal grid lines and labels - compact: 2 lines (min, max), expanded: 3 lines
-    int gridLines = compact ? 2 : 3;
-    for (int i = 0; i < gridLines; i++) {
-        CGFloat y = top + (bottom - top) * i / (gridLines - 1.0);
-        CGContextMoveToPoint(ctx, left, y);
-        CGContextAddLineToPoint(ctx, chartRight, y);
-        CGContextStrokePath(ctx);
-        double value = maxPrice - (maxPrice - minPrice) * i / (gridLines - 1.0);
-        NSString *label = [self formatPrice:value];
-        CGFloat labelY = (i == 0) ? y + labelSize * 0.9 : (i == gridLines - 1 ? y - 2.0 : y + labelSize * 0.35);
-        AZDrawText(label, right - AZTextWidth(label, labelFont), labelY, labelFont, labelColor);
+        AZDrawText(topLabel, right - AZTextWidth(topLabel, labelFont), midY + labelSize * 0.35, labelFont, labelColor);
+        if (count < 2) return;
+    } else {
+        // Horizontal grid lines and labels - compact: 2 lines (min, max), expanded: 3 lines
+        int gridLines = compact ? 2 : 3;
+        for (int i = 0; i < gridLines; i++) {
+            CGFloat y = top + (bottom - top) * i / (gridLines - 1.0);
+            CGContextMoveToPoint(ctx, left, y);
+            CGContextAddLineToPoint(ctx, chartRight, y);
+            CGContextStrokePath(ctx);
+            double value = maxPrice - (maxPrice - minPrice) * i / (gridLines - 1.0);
+            NSString *label = [self formatPrice:value];
+            CGFloat labelY = (i == 0) ? y + labelSize * 0.9 : (i == gridLines - 1 ? y - 2.0 : y + labelSize * 0.35);
+            AZDrawText(label, right - AZTextWidth(label, labelFont), labelY, labelFont, labelColor);
+        }
     }
 
     NSTimeInterval minTime = points[0].timestamp;

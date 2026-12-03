@@ -67,6 +67,12 @@ static long long AZJavaRound(double value) { return (long long)floor(value + 0.5
     }
 }
 
+- (double)realPriceChangePercent {
+    if (_realDiscount && !isnan(_realDiscount.doubleValue)) return _realDiscount.doubleValue;
+    NSNumber *calc = [self calculateHlidacShopuDiscount].realDiscountPercent;
+    return calc ? calc.doubleValue : 0.0;
+}
+
 /**
  * Calculates real discount according to exact Hlídač shopů methodology:
  * 1. Continuous price decrease <= 180 days: lowest price in 30 days prior to the start of the discount.

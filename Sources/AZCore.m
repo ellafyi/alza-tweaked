@@ -5,8 +5,9 @@
 
 NSString *const AZSettingsDidChangeNotification = @"AZSettingsDidChangeNotification";
 NSString *const AZProductInfoDidChangeNotification = @"AZProductInfoDidChangeNotification";
+NSString *const AZAlzeeVisibilityDefaultsKey = @"button_visibility_key";
 
-static NSString *const kSuiteName = @"com.ellafyi.alzatweak";
+NSString *const AZTweakDefaultsSuiteName = @"com.ellafyi.alzatweak";
 static NSString *const kPrefChartMode = @"chart_display_mode";
 static NSString *const kPrefLargeCollapsed = @"large_chart_collapsed";
 static NSString *const kPrefShowBenefitPrices = @"show_benefit_prices";
@@ -16,6 +17,17 @@ static NSString *const kPrefPromoAlzaPlus = @"benefit_promo_alzaplus";
 static NSString *const kPrefPromoCashback = @"benefit_promo_cashback";
 static NSString *const kPrefPromoTradeIn = @"benefit_promo_trade_in";
 static NSString *const kPrefDockOffset = @"dock_offset";
+static NSString *const kPrefHideAlzee = @"hide_alzee_button";
+static NSString *const kPrefSkipChristmasSplash = @"skip_christmas_splash";
+static NSString *const kPrefChristmasModeActive = @"christmas_mode_active";
+static NSString *const kPrefAnimationScale = @"animation_speed_scale";
+
+// Alza's Firebase Remote Config flags (same keys as the Android app's shared Kotlin core)
+static NSString *const kRemoteChristmasMode = @"isChristmasModeEnabled";
+static NSString *const kRemoteMagicButtonHide = @"isMagicButtonHideEnabled";
+// Alza's own referral dialog settings (Kotlin ProductDetailReferralSettingsPersistence)
+static NSString *const kReferralKey = @"productDetailReferralShare";
+static NSString *const kReferralDoNotAskAgain = @"doNotAskAgain";
 
 void AZLog(NSString *format, ...) {
     va_list args;
@@ -59,7 +71,7 @@ static NSMutableDictionary<NSString *, AZProductInfo *> *sProducts;
 #ifdef GNUSTEP // off-device tests
     dispatch_once(&once, ^{ d = NSUserDefaults.standardUserDefaults; });
 #else
-    dispatch_once(&once, ^{ d = [[NSUserDefaults alloc] initWithSuiteName:kSuiteName]; });
+    dispatch_once(&once, ^{ d = [[NSUserDefaults alloc] initWithSuiteName:AZTweakDefaultsSuiteName]; });
 #endif
     return d;
 }
@@ -124,6 +136,81 @@ static NSMutableDictionary<NSString *, AZProductInfo *> *sProducts;
 
 + (BOOL)suppressPasteboardProcessing { return sSuppressPasteboard; }
 + (void)setSuppressPasteboardProcessing:(BOOL)value { sSuppressPasteboard = value; }
+
+// MARK: App tweaks
+
++ (BOOL)isAlzeeHidden { return [self boolForKey:kPrefHideAlzee fallback:NO]; }
++ (void)setAlzeeHidden:(BOOL)hidden { [self setBool:hidden forKey:kPrefHideAlzee]; }
++ (BOOL)isChristmasSplashSkipped { return [self boolForKey:kPrefSkipChristmasSplash fallback:NO]; }
++ (void)setChristmasSplashSkipped:(BOOL)skipped { [self setBool:skipped forKey:kPrefSkipChristmasSplash]; }
++ (BOOL)isChristmasModeActive { return [self boolForKey:kPrefChristmasModeActive fallback:NO]; }
+
++ (double)animationDurationScale {
+    id v = [self.defaults objectForKey:kPrefAnimationScale];
+    double scale = v ? [v doubleValue] : 1.0;
+    return (scale >= 0 && scale <= 1.0) ? scale : 1.0;
+}
+
++ (void)setAnimationDurationScale:(double)scale {
+    [self.defaults setDouble:scale forKey:kPrefAnimationScale];
+    [self postSettingsChanged];
+}
+
++ (BOOL)filterRemoteConfigBool:(BOOL)value forKey:(NSString *)key {
+    if ([key isEqualToString:kRemoteChristmasMode]) {
+        // Remember Alza's own value so the setting is offered only while the seasonal splash is active.
+        if ([self boolForKey:kPrefChristmasModeActive fallback:NO] != value) {
+            [self.defaults setBool:value forKey:kPrefChristmasModeActive];
+        }
+        return value && !self.isChristmasSplashSkipped;
+    }
+    if ([key isEqualToString:kRemoteMagicButtonHide]) {
+        // Bubble visible = !flag || visibilityPref: hiding needs the flag on so the (overridden) pref counts.
+        return value || self.isAlzeeHidden;
+    }
+    return value;
+}
+
+/// Stored referral choice: multiplatform-settings serialization ("productDetailReferralShare.doNotAskAgain")
+/// or a JSON string/data under "productDetailReferralShare".
++ (nullable NSNumber *)referralDoNotAskAgainIn:(NSUserDefaults *)d jsonObject:(NSMutableDictionary **)jsonOut {
+    id flat = [d objectForKey:[NSString stringWithFormat:@"%@.%@", kReferralKey, kReferralDoNotAskAgain]];
+    if ([flat isKindOfClass:NSNumber.class]) return flat;
+    id stored = [d objectForKey:kReferralKey];
+    NSData *data = [stored isKindOfClass:NSString.class] ? [stored dataUsingEncoding:NSUTF8StringEncoding]
+                 : ([stored isKindOfClass:NSData.class] ? stored : nil);
+    id json = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:NULL] : nil;
+    if (![json isKindOfClass:NSDictionary.class] || ![json[kReferralDoNotAskAgain] isKindOfClass:NSNumber.class]) return nil;
+    if (jsonOut) *jsonOut = json;
+    return json[kReferralDoNotAskAgain];
+}
+
++ (NSNumber *)referralShareDialogShownInDefaults:(NSArray<NSUserDefaults *> *)candidates {
+    for (NSUserDefaults *d in candidates) {
+        NSNumber *dontAsk = [self referralDoNotAskAgainIn:d jsonObject:NULL];
+        if (dontAsk) return @(!dontAsk.boolValue);
+    }
+    return nil;
+}
+
++ (BOOL)setReferralShareDialogShown:(BOOL)shown inDefaults:(NSArray<NSUserDefaults *> *)candidates {
+    for (NSUserDefaults *d in candidates) {
+        NSMutableDictionary *json = nil;
+        if (![self referralDoNotAskAgainIn:d jsonObject:&json]) continue;
+        if (!json) {
+            [d setBool:!shown forKey:[NSString stringWithFormat:@"%@.%@", kReferralKey, kReferralDoNotAskAgain]];
+            return YES;
+        }
+        json[kReferralDoNotAskAgain] = @(!shown);
+        NSData *data = [NSJSONSerialization dataWithJSONObject:json options:0 error:NULL];
+        if (!data) return NO;
+        id stored = [d objectForKey:kReferralKey];
+        [d setObject:([stored isKindOfClass:NSString.class] ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : data)
+              forKey:kReferralKey];
+        return YES;
+    }
+    return NO;
+}
 
 // MARK: Market detection
 
@@ -303,26 +390,44 @@ static NSMutableDictionary<NSString *, AZProductInfo *> *sProducts;
     return result;
 }
 
+/// "Odesláno z aplikace Alza:" label Alza puts in front of shared product links (all app languages).
++ (NSRegularExpression *)sentFromAppLabelRegex {
+    static NSRegularExpression *re;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        re = [self regex:@"^(?:Odesláno z aplikace Alza|Odoslané z aplikácie Alza|Sent from Alza app|Abgeschickt von der Alza-App|Alza alkalmazásból küldve|Отправлено из приложения Alza|Надіслаno з додатку Alza):\\s*"
+                 options:NSRegularExpressionCaseInsensitive | NSRegularExpressionAnchorsMatchLines];
+    });
+    return re;
+}
+
 + (NSString *)processSharedText:(NSString *)text {
     if (!text) return text;
     NSString *result = text;
     if (self.isCleanSharedLinksEnabled) {
-        static NSRegularExpression *suffixRe, *prefixRe;
+        static NSRegularExpression *suffixRe;
         static dispatch_once_t once;
         dispatch_once(&once, ^{
             suffixRe = [self regex:@"\\.?\\s*(?:A s členstvom|A s členstvím|And with an?|Und mit einer?|AlzaPlus\\+ tagsággal).*$"
                            options:NSRegularExpressionCaseInsensitive];
-            prefixRe = [self regex:@"^(?:Odesláno z aplikace Alza|Odoslané z aplikácie Alza|Sent from Alza app|Abgeschickt von der Alza-App|Alza alkalmazásból küldve|Отправлено из приложения Alza|Надіслаno з додатку Alza):\\s*"
-                           options:NSRegularExpressionCaseInsensitive];
         });
         result = [suffixRe stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, result.length) withTemplate:@""];
-        result = [prefixRe stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, result.length) withTemplate:@""];
+        result = [self.sentFromAppLabelRegex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, result.length) withTemplate:@""];
         result = [result stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     }
     if (self.isFxAlzaLinksEnabled) {
         result = [self rewriteUrlToFxAlzaIfEnabled:result];
     }
     return result;
+}
+
++ (NSString *)processReferralPreviewText:(NSString *)text {
+    if (text.length == 0) return text;
+    NSString *result = text;
+    if (self.isCleanSharedLinksEnabled) {
+        result = [self.sentFromAppLabelRegex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, result.length) withTemplate:@""];
+    }
+    return [self rewriteUrlToFxAlzaIfEnabled:result];
 }
 
 @end

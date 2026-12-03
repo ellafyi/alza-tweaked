@@ -174,6 +174,76 @@ static void TestHlidacParsing(void) {
     CHECK(!bad.hasData && [bad.productName isEqualToString:@"X"], @"garbage yields empty history");
 }
 
+static void TestRealPriceChange(void) {
+    // Hlídač shopů reports price increases as negative fractions (upstream v1.10.0)
+    NSData *json = [@"{\"metadata\":{\"realDiscount\":-0.25},\"data\":{\"currentPrice\":[{\"x\":\"2026-01-01T00:00:00\",\"y\":100}]}}"
+                    dataUsingEncoding:NSUTF8StringEncoding];
+    AZPriceHistoryData *up = [AZHlidacShopuClient parseResponse:json commodityId:@"1" productName:nil];
+    CHECK_NEAR(up.realDiscount.doubleValue, -25.0, 1e-9);
+    CHECK_NEAR([up realPriceChangePercent], -25.0, 1e-9);
+
+    // API value wins; without it the own methodology is used
+    CHECK_NEAR([History(@[@[@100, @1000], @[@10, @800]], @12.5, @1000) realPriceChangePercent], 12.5, 1e-9);
+    CHECK_NEAR([History(@[@[@100, @1000], @[@10, @800]], nil, nil) realPriceChangePercent], 20.0, 1e-9);
+    CHECK_NEAR([History(@[@[@100, @500], @[@50, @500]], nil, nil) realPriceChangePercent], 0.0, 1e-9);
+}
+
+static void TestRemoteConfigFilter(void) {
+    [AZCore setChristmasSplashSkipped:NO];
+    CHECK([AZCore filterRemoteConfigBool:YES forKey:@"isChristmasModeEnabled"], @"splash kept by default");
+    CHECK(AZCore.isChristmasModeActive, @"seasonal mode remembered");
+    [AZCore setChristmasSplashSkipped:YES];
+    CHECK(![AZCore filterRemoteConfigBool:YES forKey:@"isChristmasModeEnabled"], @"splash skipped");
+    CHECK(![AZCore filterRemoteConfigBool:NO forKey:@"isChristmasModeEnabled"], @"no splash outside the season");
+    CHECK(!AZCore.isChristmasModeActive, @"setting hidden outside the season");
+    [AZCore setChristmasSplashSkipped:NO];
+
+    [AZCore setAlzeeHidden:NO];
+    CHECK(![AZCore filterRemoteConfigBool:NO forKey:@"isMagicButtonHideEnabled"], @"Alza's flag kept");
+    [AZCore setAlzeeHidden:YES];
+    CHECK([AZCore filterRemoteConfigBool:NO forKey:@"isMagicButtonHideEnabled"], @"hiding needs the flag on");
+    CHECK(![AZCore filterRemoteConfigBool:NO forKey:@"isSomethingElse"], @"other flags untouched");
+    [AZCore setAlzeeHidden:NO];
+}
+
+static void TestReferralSettings(void) {
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSArray *candidates = @[d];
+    [d removeObjectForKey:@"productDetailReferralShare"];
+    [d removeObjectForKey:@"productDetailReferralShare.doNotAskAgain"];
+    CHECK([AZCore referralShareDialogShownInDefaults:candidates] == nil, @"no stored choice: switch hidden");
+    CHECK(![AZCore setReferralShareDialogShown:YES inDefaults:candidates], @"nothing to write without a stored choice");
+
+    // multiplatform-settings serialization layout
+    [d setBool:YES forKey:@"productDetailReferralShare.doNotAskAgain"];
+    CHECK([[AZCore referralShareDialogShownInDefaults:candidates] isEqual:@NO], @"'Příště se neptat' hides the dialog");
+    CHECK([AZCore setReferralShareDialogShown:YES inDefaults:candidates], @"flat write");
+    CHECK(![d boolForKey:@"productDetailReferralShare.doNotAskAgain"], @"flat value turned back on");
+    [d removeObjectForKey:@"productDetailReferralShare.doNotAskAgain"];
+
+    // JSON string layout keeps the other field
+    [d setObject:@"{\"includeReferralCode\":true,\"doNotAskAgain\":true}" forKey:@"productDetailReferralShare"];
+    CHECK([[AZCore referralShareDialogShownInDefaults:candidates] isEqual:@NO], @"JSON choice read");
+    CHECK([AZCore setReferralShareDialogShown:YES inDefaults:candidates], @"JSON write");
+    NSString *stored = [d objectForKey:@"productDetailReferralShare"];
+    NSDictionary *json = [stored isKindOfClass:NSString.class]
+        ? [NSJSONSerialization JSONObjectWithData:[stored dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL] : nil;
+    CHECK([json[@"doNotAskAgain"] isEqual:@NO] && [json[@"includeReferralCode"] isEqual:@YES], @"JSON rewritten as string: %@", stored);
+    [d removeObjectForKey:@"productDetailReferralShare"];
+}
+
+static void TestReferralPreview(void) {
+    [AZCore setFxAlzaLinksEnabled:YES];
+    [AZCore setCleanSharedLinksEnabled:YES];
+    NSString *preview = @"Odesláno z aplikace Alza:\nhttps://www.alza.cz/iphone-16-d12541617.htm\nA s členstvím AlzaPlus+ ušetříš s kódem ABC.";
+    CHECK_STR([AZCore processReferralPreviewText:preview],
+              @"https://fxalza.cz/iphone-16-d12541617.htm\nA s členstvím AlzaPlus+ ušetříš s kódem ABC.");
+    [AZCore setCleanSharedLinksEnabled:NO];
+    CHECK_STR([AZCore processReferralPreviewText:preview],
+              @"Odesláno z aplikace Alza:\nhttps://fxalza.cz/iphone-16-d12541617.htm\nA s členstvím AlzaPlus+ ušetříš s kódem ABC.");
+    [AZCore setCleanSharedLinksEnabled:YES];
+}
+
 static AZBenefitPriceData *FixtureTiers(void) {
     AZBenefitPriceData *data = [[AZBenefitPriceData alloc] initWithCommodityId:@"12541617" country:@"CZ" currency:nil];
     NSDictionary *files = @{@(AZTierGold): @"gold", @(AZTierSilver): @"silver", @(AZTierIsic): @"isic",
@@ -347,6 +417,10 @@ int main(int argc, const char *argv[]) {
         TestMarketDetection();
         TestDiscountMethodology();
         TestHlidacParsing();
+        TestRealPriceChange();
+        TestRemoteConfigFilter();
+        TestReferralSettings();
+        TestReferralPreview();
         TestTierParsing();
         TestTierMath();
         TestTrafficDetection();

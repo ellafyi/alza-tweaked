@@ -1,11 +1,15 @@
 #import "AZSettingsViewController.h"
+#import "AZAppTweaks.h"
 #import "AZCore.h"
 #import "AZDraw.h"
 
 static const uint32_t kGreen = 0x00A651;
+// Animation duration multipliers of the "Rýchlosť animácií" segments (upstream AlzaUiTweaksPatch)
+static const double kAnimationScales[] = {1.0, 0.5, 0.25, 0.0};
 
 @implementation AZSettingsViewController {
     NSArray<UIButton *> *_segments;
+    NSArray<UIButton *> *_animationSegments;
     AZLabel *_chartDesc;
     UIColor *_textNormal, *_textMuted;
 }
@@ -40,38 +44,11 @@ static const uint32_t kGreen = 0x00A651;
     // 2. Price history (3-state segmented control: Vypnuto / Velký / Kompaktní)
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
     [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Graf cenovej histórie (Hlídač shopov)" : @"Graf historie cen (Hlídač shopů)") size:14 bold:YES color:_textNormal]];
-
-    UIStackView *segment = [UIStackView new];
-    segment.axis = UILayoutConstraintAxisHorizontal;
-    segment.distribution = UIStackViewDistributionFillEqually;
-    segment.layoutMarginsRelativeArrangement = YES;
-    segment.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(3, 3, 3, 3);
-    UIView *segmentBg = [UIView new];
-    segmentBg.backgroundColor = AZColor(dark ? 0x262626 : 0xE5E5EA);
-    segmentBg.layer.cornerRadius = 8;
-    segmentBg.translatesAutoresizingMaskIntoConstraints = NO;
-    [segment insertSubview:segmentBg atIndex:0];
-    [NSLayoutConstraint activateConstraints:@[
-        [segmentBg.leadingAnchor constraintEqualToAnchor:segment.leadingAnchor],
-        [segmentBg.trailingAnchor constraintEqualToAnchor:segment.trailingAnchor],
-        [segmentBg.topAnchor constraintEqualToAnchor:segment.topAnchor],
-        [segmentBg.bottomAnchor constraintEqualToAnchor:segment.bottomAnchor],
-        [segment.heightAnchor constraintEqualToConstant:36],
-    ]];
-    NSArray *titles = sk ? @[@"Vypnutý", @"Veľký", @"Kompaktný"] : @[@"Vypnuto", @"Velký", @"Kompaktní"];
-    NSMutableArray *buttons = [NSMutableArray array];
-    for (NSUInteger i = 0; i < titles.count; i++) {
-        UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-        [b setTitle:titles[i] forState:UIControlStateNormal];
-        b.tag = (NSInteger)i; // AZChartModeOff / Large / Compact
-        b.layer.cornerRadius = 6;
-        [b addTarget:self action:@selector(segmentTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [segment addArrangedSubview:b];
-        [buttons addObject:b];
-    }
-    _segments = buttons;
+    NSArray *chartTitles = sk ? @[@"Vypnutý", @"Veľký", @"Kompaktný"] : @[@"Vypnuto", @"Velký", @"Kompaktní"];
+    NSArray<UIButton *> *chartButtons;
     [stack addArrangedSubview:AZSpacer(8)];
-    [stack addArrangedSubview:segment];
+    [stack addArrangedSubview:[self segmentedControlWithTitles:chartTitles action:@selector(segmentTapped:) buttons:&chartButtons]];
+    _segments = chartButtons;
     [stack addArrangedSubview:AZSpacer(6)];
     _chartDesc = [AZLabel labelWithText:nil size:12 bold:NO color:_textMuted];
     _chartDesc.insets = UIEdgeInsetsMake(0, 0, 4, 0);
@@ -99,6 +76,47 @@ static const uint32_t kGreen = 0x00A651;
                                                            : @"Odstraní reklamní text 'Odesláno z aplikace Alza' při sdílení nebo kopírování odkazu.")
                                                     on:AZCore.isCleanSharedLinksEnabled
                                                 action:@selector(cleanChanged:)]];
+
+    // 5. AlzaPlus+ referral dialog: only when Alza has stored a choice ("Příště se neptat" or the code toggle)
+    NSNumber *referralShown = [AZCore referralShareDialogShownInDefaults:AZAppDefaults()];
+    if (referralShown) {
+        [stack addArrangedSubview:[self dividerWithVerticalMargin:8]];
+        [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Ponúkať zdieľanie kódu AlzaPlus+" : @"Nabízet sdílení kódu AlzaPlus+")
+                                               description:(sk ? @"Pri zdieľaní produktu zobrazí okno s ponukou pridať kód AlzaPlus+. Vypnutie zodpovedá voľbe „Nabudúce sa nepýtať“."
+                                                               : @"Při sdílení produktu zobrazí okno s nabídkou přidat kód AlzaPlus+. Vypnutí odpovídá volbě „Příště se neptat“.")
+                                                        on:referralShown.boolValue
+                                                    action:@selector(referralChanged:)]];
+    }
+
+    // 6. Alzee assistant bubble
+    [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
+    [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Skryť asistenta Alzee" : @"Skrýt asistenta Alzee")
+                                           description:(sk ? @"Skryje plávajúcu bublinu AI asistenta v katalógu a objednávkach."
+                                                           : @"Skryje plovoucí bublinu AI asistenta v katalogu a objednávkách.")
+                                                    on:AZCore.isAlzeeHidden
+                                                action:@selector(alzeeChanged:)]];
+
+    // 7. Seasonal splash (only while Alza's Christmas mode was on at the last start) and animation speed
+    [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
+    if (AZCore.isChristmasModeActive) {
+        [stack addArrangedSubview:[self switchRowWithTitle:(sk ? @"Preskočiť vianočnú úvodnú obrazovku" : @"Přeskočit vánoční úvodní obrazovku")
+                                               description:(sk ? @"Aplikácia sa spustí bez sviatočnej animácie, ktorá štart zdržuje o pár sekúnd."
+                                                               : @"Aplikace se spustí bez sváteční animace, která start zdržuje o pár sekund.")
+                                                        on:AZCore.isChristmasSplashSkipped
+                                                    action:@selector(splashChanged:)]];
+        [stack addArrangedSubview:[self dividerWithVerticalMargin:8]];
+    }
+    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Rýchlosť animácií" : @"Rychlost animací") size:14 bold:YES color:_textNormal]];
+    NSArray *animTitles = sk ? @[@"Normálna", @"2× rýchlo", @"4× rýchlo", @"Vypnuté"] : @[@"Normální", @"2× rychle", @"4× rychle", @"Vypnuto"];
+    NSArray<UIButton *> *animButtons;
+    [stack addArrangedSubview:AZSpacer(8)];
+    [stack addArrangedSubview:[self segmentedControlWithTitles:animTitles action:@selector(animationTapped:) buttons:&animButtons]];
+    _animationSegments = animButtons;
+    [stack addArrangedSubview:AZSpacer(6)];
+    [stack addArrangedSubview:[AZLabel labelWithText:(sk ? @"Zrýchli animácie v aplikácii, napr. otváranie a zatváranie produktov. Prejaví sa hneď."
+                                                         : @"Zrychlí animace v aplikaci, např. otevírání a zavírání produktů. Projeví se hned.")
+                                                size:12 bold:NO color:_textMuted]];
+    [self updateAnimationSegments];
 
     // iOS: how to get back here
     [stack addArrangedSubview:[self dividerWithVerticalMargin:12]];
@@ -128,15 +146,55 @@ static const uint32_t kGreen = 0x00A651;
     return row;
 }
 
-- (void)updateSegments {
-    BOOL dark = self.dark, sk = self.sk;
-    AZChartMode mode = AZCore.chartMode;
-    for (UIButton *b in _segments) {
-        BOOL active = b.tag == mode;
+/// Rounded 3/4-way selector (Android segmented row); buttons are tagged with their index.
+- (UIView *)segmentedControlWithTitles:(NSArray<NSString *> *)titles action:(SEL)action buttons:(NSArray<UIButton *> **)buttonsOut {
+    UIStackView *segment = [UIStackView new];
+    segment.axis = UILayoutConstraintAxisHorizontal;
+    segment.distribution = UIStackViewDistributionFillEqually;
+    segment.spacing = 2;
+    segment.layoutMarginsRelativeArrangement = YES;
+    segment.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(3, 3, 3, 3);
+    UIView *segmentBg = [UIView new];
+    segmentBg.backgroundColor = AZColor(self.dark ? 0x262626 : 0xE5E5EA);
+    segmentBg.layer.cornerRadius = 8;
+    segmentBg.translatesAutoresizingMaskIntoConstraints = NO;
+    [segment insertSubview:segmentBg atIndex:0];
+    [NSLayoutConstraint activateConstraints:@[
+        [segmentBg.leadingAnchor constraintEqualToAnchor:segment.leadingAnchor],
+        [segmentBg.trailingAnchor constraintEqualToAnchor:segment.trailingAnchor],
+        [segmentBg.topAnchor constraintEqualToAnchor:segment.topAnchor],
+        [segmentBg.bottomAnchor constraintEqualToAnchor:segment.bottomAnchor],
+        [segment.heightAnchor constraintEqualToConstant:36],
+    ]];
+    NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+    for (NSUInteger i = 0; i < titles.count; i++) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+        [b setTitle:titles[i] forState:UIControlStateNormal];
+        b.titleLabel.adjustsFontSizeToFitWidth = YES;
+        b.titleLabel.minimumScaleFactor = 0.75;
+        b.tag = (NSInteger)i;
+        b.layer.cornerRadius = 6;
+        [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+        [segment addArrangedSubview:b];
+        [buttons addObject:b];
+    }
+    *buttonsOut = buttons;
+    return segment;
+}
+
+- (void)styleSegments:(NSArray<UIButton *> *)buttons activeIndex:(NSInteger)activeIndex {
+    for (UIButton *b in buttons) {
+        BOOL active = b.tag == activeIndex;
         b.backgroundColor = active ? AZColor(kGreen) : UIColor.clearColor;
-        [b setTitleColor:(active ? UIColor.whiteColor : AZColor(dark ? 0x9CA3AF : 0x4B5563)) forState:UIControlStateNormal];
+        [b setTitleColor:(active ? UIColor.whiteColor : AZColor(self.dark ? 0x9CA3AF : 0x4B5563)) forState:UIControlStateNormal];
         b.titleLabel.font = AZFont(13, active);
     }
+}
+
+- (void)updateSegments {
+    BOOL sk = self.sk;
+    AZChartMode mode = AZCore.chartMode;
+    [self styleSegments:_segments activeIndex:mode];
     switch (mode) {
         case AZChartModeOff:
             _chartDesc.text = sk ? @"Graf cenovej histórie je skrytý (zobrazuje sa pôvodné rozloženie Alzy)."
@@ -151,6 +209,15 @@ static const uint32_t kGreen = 0x00A651;
                                  : @"Skryje nabídku splátek (HomeCredit) a zobrazí kompaktní graf v detailu produktu.";
             break;
     }
+}
+
+- (void)updateAnimationSegments {
+    double current = AZCore.animationDurationScale;
+    NSInteger active = 0;
+    for (NSInteger i = 0; i < (NSInteger)(sizeof(kAnimationScales) / sizeof(kAnimationScales[0])); i++) {
+        if (fabs(kAnimationScales[i] - current) < 0.001) active = i;
+    }
+    [self styleSegments:_animationSegments activeIndex:active];
 }
 
 - (void)segmentTapped:(UIButton *)sender {
@@ -182,6 +249,38 @@ static const uint32_t kGreen = 0x00A651;
     [AZCore setCleanSharedLinksEnabled:sw.on];
     BOOL sk = self.sk;
     AZShowToast(sw.on ? (sk ? @"Čisté odkazy zapnuté" : @"Čisté odkazy zapnuty") : (sk ? @"Čisté odkazy vypnuté" : @"Čisté odkazy vypnuty"));
+}
+
+- (void)referralChanged:(UISwitch *)sw {
+    BOOL sk = self.sk;
+    if (![AZCore setReferralShareDialogShown:sw.on inDefaults:AZAppDefaults()]) {
+        sw.on = !sw.on;
+        AZShowToast(sk ? @"Nastavenie sa nepodarilo uložiť" : @"Nastavení se nepodařilo uložit");
+        return;
+    }
+    AZShowToast(sw.on ? (sk ? @"Okno s kódom AlzaPlus+ sa bude zobrazovať (po reštarte aplikácie)" : @"Okno s kódem AlzaPlus+ se bude zobrazovat (po restartu aplikace)")
+                      : (sk ? @"Okno s kódom AlzaPlus+ sa nebude zobrazovať (po reštarte aplikácie)" : @"Okno s kódem AlzaPlus+ se nebude zobrazovat (po restartu aplikace)"));
+}
+
+- (void)alzeeChanged:(UISwitch *)sw {
+    [AZCore setAlzeeHidden:sw.on];
+    AZAlzeeSettingDidChange();
+    BOOL sk = self.sk;
+    AZShowToast(sw.on ? (sk ? @"Asistent Alzee skrytý (ak bublina nezmizne, reštartujte aplikáciu)" : @"Asistent Alzee skryt (pokud bublina nezmizí, restartujte aplikaci)")
+                      : (sk ? @"Asistent Alzee zobrazený" : @"Asistent Alzee zobrazen"));
+}
+
+- (void)splashChanged:(UISwitch *)sw {
+    [AZCore setChristmasSplashSkipped:sw.on];
+    BOOL sk = self.sk;
+    AZShowToast(sw.on ? (sk ? @"Vianočná úvodná obrazovka sa preskočí" : @"Vánoční úvodní obrazovka se přeskočí")
+                      : (sk ? @"Vianočná úvodná obrazovka zapnutá" : @"Vánoční úvodní obrazovka zapnuta"));
+}
+
+- (void)animationTapped:(UIButton *)sender {
+    [AZCore setAnimationDurationScale:kAnimationScales[sender.tag]];
+    [self updateAnimationSegments];
+    AZShowToast([(self.sk ? @"Animácie: " : @"Animace: ") stringByAppendingString:[sender titleForState:UIControlStateNormal]]);
 }
 
 - (void)close {

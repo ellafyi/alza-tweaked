@@ -242,16 +242,20 @@ static const uint32_t kGreen = 0x00A651;
         [col.bottomAnchor constraintEqualToAnchor:box.bottomAnchor constant:-16],
     ]];
 
-    // Row 1: mini badges for all tiers
+    // Row 1: mini badges for all tiers, sharing the box width (6 badges do not fit at natural size)
     UIStackView *mini = [UIStackView new];
     mini.axis = UILayoutConstraintAxisHorizontal;
+    mini.distribution = UIStackViewDistributionFillEqually;
     mini.spacing = 4;
     for (int t = 0; t < AZTierCount; t++) {
         AZLabel *b = [self badge:AZTierDisplayName(t) size:10 fg:AZColorARGB(AZTierTextColor(t, dark)) bg:AZColorARGB(AZTierBgColor(t, dark)) radius:3];
-        b.insets = UIEdgeInsetsMake(2, 6, 2, 6);
+        b.insets = UIEdgeInsetsMake(2, 3, 2, 3);
+        b.adjustsFontSizeToFitWidth = YES;
+        b.minimumScaleFactor = 0.6;
         [mini addArrangedSubview:b];
     }
     [col addArrangedSubview:mini];
+    [mini.widthAnchor constraintEqualToAnchor:col.widthAnchor].active = YES;
 
     // Row 2 + 3: message and subtext
     AZLabel *msg = [AZLabel labelWithText:(sk ? @"Všetky cenníky majú rovnakú cenu" : @"Všechny ceníky mají stejnou cenu") size:14 bold:YES color:_textNormal];
@@ -361,7 +365,11 @@ static const uint32_t kGreen = 0x00A651;
         priceCol.axis = UILayoutConstraintAxisVertical;
         priceCol.layoutMarginsRelativeArrangement = YES;
         priceCol.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 10, 0, 0);
-        [priceCol addArrangedSubview:[AZLabel labelWithText:group.finalPriceFormatted size:15.5 bold:YES color:_priceColor]];
+        AZLabel *priceLabel = [AZLabel labelWithText:group.finalPriceFormatted size:15.5 bold:YES color:_priceColor];
+        priceLabel.numberOfLines = 1;
+        priceLabel.adjustsFontSizeToFitWidth = YES;
+        priceLabel.minimumScaleFactor = 0.7;
+        [priceCol addArrangedSubview:priceLabel];
         AZPromoItem *promo = group.selectedPromo;
         if (promo) {
             NSString *label;
@@ -373,7 +381,9 @@ static const uint32_t kGreen = 0x00A651;
                 case AZPromoTradeIn: label = sk ? @"🔄 Výkupný bonus" : @"🔄 Výkupní bonus"; color = AZColor(0x8B5CF6); break;
                 default: label = promo.name; color = _textMuted; break;
             }
-            [priceCol addArrangedSubview:[AZLabel labelWithText:label size:10.5 bold:NO color:color]];
+            AZLabel *promoLabel = [AZLabel labelWithText:label size:10.5 bold:NO color:color];
+            promoLabel.numberOfLines = 2;
+            [priceCol addArrangedSubview:promoLabel];
         }
         [row addArrangedSubview:priceCol];
 

@@ -164,8 +164,9 @@ static NSTimeInterval AZParseTimestamp(NSString *x) {
         if (!commonMeta) commonMeta = AZNumber(src, @"commonPrice") ?: AZNumber(src, @"referencePrice") ?: AZNumber(src, @"minPrice");
     }
 
-    // Normalize fractional percentages from API (e.g. 0.12503 -> 12.503 %)
-    if (realDiscount && realDiscount.doubleValue > 0 && realDiscount.doubleValue <= 1.0) realDiscount = @(realDiscount.doubleValue * 100.0);
+    // Normalize fractional percentages from API (e.g. 0.12503 -> 12.503 %).
+    // Negative values mean the price went up (e.g. -0.25 -> +25 % increase).
+    if (realDiscount && realDiscount.doubleValue != 0 && fabs(realDiscount.doubleValue) <= 1.0) realDiscount = @(realDiscount.doubleValue * 100.0);
     if (claimedDiscount && claimedDiscount.doubleValue > 0 && claimedDiscount.doubleValue <= 1.0) claimedDiscount = @(claimedDiscount.doubleValue * 100.0);
 
     NSMutableArray<AZPricePoint *> *current = [NSMutableArray array];

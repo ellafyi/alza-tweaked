@@ -1,5 +1,4 @@
-// Runtime hooks (plain Objective-C runtime, no Cydia Substrate dependency so the dylib can be
-// injected into a sideloaded IPA as well as loaded by a jailbreak tweak loader).
+// Runtime hooks (plain Objective-C runtime, see AZRuntime.h).
 //
 // Android patch hook → iOS hook:
 //   ShareCommand.Companion.share(text)  → -[UIActivityViewController initWithActivityItems:…],
@@ -7,38 +6,14 @@
 //   ProductDetailParams / GodFragment    → AZURLProtocol (product requests) + -[UIViewController viewDidAppear:]
 //   ProductPrices.getAlternativePrice()  → AZURLProtocol (detailPriceInfo response, compact mode)
 //   Settings screen Compose injection    → shake gesture / panel long-press / ⚙︎ in the dialog
+//   Alzee / splash / animations / referral dialog → AZAppTweaks.m
 
 #import <UIKit/UIKit.h>
-#import <objc/runtime.h>
-#import "AZCore.h"
+#import "AZRuntime.h"
+#import "AZAppTweaks.h"
 #import "AZURLProtocol.h"
 #import "AZProductTracker.h"
 #import "AZSettingsViewController.h"
-
-static BOOL AZClassImplements(Class cls, SEL sel) {
-    unsigned int count = 0;
-    Method *methods = class_copyMethodList(cls, &count);
-    BOOL found = NO;
-    for (unsigned int i = 0; i < count && !found; i++) found = method_getName(methods[i]) == sel;
-    free(methods);
-    return found;
-}
-
-/// Replaces `sel` on `cls`; if the method is inherited, an override is added so the superclass is untouched.
-static BOOL AZHook(Class cls, SEL sel, IMP replacement, IMP *orig) {
-    Method m = class_getInstanceMethod(cls, sel);
-    if (!m) {
-        AZLog(@"hook target missing: %@ %@", NSStringFromClass(cls), NSStringFromSelector(sel));
-        return NO;
-    }
-    if (AZClassImplements(cls, sel)) {
-        *orig = method_setImplementation(m, replacement);
-    } else {
-        *orig = method_getImplementation(m);
-        class_addMethod(cls, sel, replacement, method_getTypeEncoding(m));
-    }
-    return YES;
-}
 
 // MARK: - Text processing for share / copy
 
@@ -199,6 +174,7 @@ static NSURLSession *hook_session_cfg_delegate(id self, SEL _cmd, NSURLSessionCo
 static void (*orig_VC_viewDidAppear)(id, SEL, BOOL);
 static void hook_VC_viewDidAppear(UIViewController *self, SEL _cmd, BOOL animated) {
     orig_VC_viewDidAppear(self, _cmd, animated);
+    AZInstallDeferredAppTweakHooks();
     [AZProductTracker viewControllerDidAppear:self];
 }
 
@@ -230,6 +206,8 @@ __attribute__((constructor)) static void AZInit(void) {
         AZHookPasteboardClass(objc_getClass("_UIConcretePasteboard"));
 
         AZHook(UIWindow.class, @selector(motionEnded:withEvent:), (IMP)hook_Window_motionEnded, (IMP *)&orig_Window_motionEnded);
+
+        AZInstallAppTweakHooks();
 
         AZLog(@"loaded into %@", NSBundle.mainBundle.bundleIdentifier);
     }
