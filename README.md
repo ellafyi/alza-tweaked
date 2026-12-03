@@ -85,12 +85,10 @@ observed.
 
 ### Limitations
 
-- Not verified on a device in this repository: the build, the core logic and the live APIs are tested
-  (see above), the UI and the app integration are not. Product detection assumes the app calls the Alza web
-  API for product details and pushes each screen as its own view controller (standard for SwiftUI
-  `NavigationStack`); logs are written to the unified log with the `[AlzaTweak]` prefix
-  (Console.app / `oslog`) to diagnose this. The Alzee, splash, animation and referral hooks were located by
-  static analysis of Alza 2026.24.0 (symbols and Kotlin string literals), not by running them.
+- Tried on an iPhone 15 Pro (iOS 27.2.1, Alza 2026.24.0): settings dialog, settings button, product detection,
+  the panel embedded in the product page and expanding the chart. The Alzee, splash, animation and referral
+  hooks were located by static analysis of that Alza version (symbols and Kotlin string literals). Logs go
+  to the unified log with the `[AlzaTweak]` prefix and into the settings dialog's *Kopírovat diagnostiku* report.
 - Shares created with `UIActivityItemsConfiguration` (SwiftUI `ShareLink`) are not rewritten; copying from such a
   share sheet still is (pasteboard hook).
 - The panel sits above the product page content (images included), not inside the SwiftUI price section:
