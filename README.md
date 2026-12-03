@@ -38,6 +38,7 @@ Runs on Linux. Requires [Theos](https://theos.dev/docs/installation) with an iOS
 ./build.sh            # rootless + rootful .deb into ./packages
 make do               # build + install to a device configured via THEOS_DEVICE_IP
 Tests/run.sh          # logic tests (GNUstep in Docker)
+scripts/release.sh    # release .debs + unsigned Alza_<app>_AlzaTweak_<ver>.ipa into ./packages
 ```
 
 ## Deploy to a sideloaded phone

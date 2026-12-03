@@ -1,6 +1,6 @@
 Package: com.ellafyi.alzatweak
 Name: Alza Enhancements (CZ / SK)
-Version: 1.11.0
+Version: 0.1
 Architecture: iphoneos-arm
 Description: iOS port of the Menzac Morphe patches for the Alza app: Hlídač shopů price history chart with real discount, Alza benefit price tiers (Gold, Silver, ISIC, Bronze, B2B, Basic) and FxAlza / clean link sharing.
 Maintainer: ellafyi
